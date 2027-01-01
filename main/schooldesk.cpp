@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "schooldesk.h"
 #include "schoolprofile.h"
+#include "../fixtureeditor/fixtureicons.h"
 
 #include <QtWidgets>
 #include "app.h"
@@ -936,7 +937,7 @@ public:
             p->setBrush(QColor(selected ? "#2a554c" : "#2b373f"));
             p->setPen(Qt::NoPen);
             p->drawRoundedRect(QRect(r.left()+13,r.center().y()-17,34,34),7,7);
-            deskIcon("fixture").paint(p,r.left()+19,r.center().y()-11,22,22);
+            idx.data(Qt::DecorationRole).value<QIcon>().paint(p,r.left()+19,r.center().y()-11,22,22);
             draw(r.adjusted(58,5,-4,-23), idx.data().toString(),true,QColor("#f3f6f7"),14);
             draw(r.adjusted(58,26,-4,-5), idx.data(Qt::UserRole+1).toString(),false,QColor("#aabac4"),12);
         }
@@ -1112,6 +1113,7 @@ QWidget *fixtures(Doc *doc)
             row->setData(2,Qt::DisplayRole,int(fx->channels()));
             row->setData(0,Qt::UserRole,fx->id());
             row->setData(0,Qt::UserRole+1,model);
+            row->setIcon(0, FixtureIcons::fixture(def ? def->type() : QLCFixtureDef::Dimmer));
             row->setToolTip(0,fx->name()+" · "+model);
             row->setToolTip(1,mode);
             if (id.isValid() && fx->id()==id.toUInt())
@@ -1210,6 +1212,7 @@ QWidget *fixtures(Doc *doc)
 
 void installSchoolDesk(App &app)
 {
+    qApp->setProperty("schoolDeskIcons", true);
     auto translation = new QTranslator(&app);
     if (translation->load(":/school/editor.qm"))
         QCoreApplication::installTranslator(translation);

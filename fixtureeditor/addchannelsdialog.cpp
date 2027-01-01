@@ -21,6 +21,7 @@
 
 #include "qlcchannel.h"
 #include "addchannelsdialog.h"
+#include "fixtureicons.h"
 #include "ui_addchannelsdialog.h"
 
 #define SETTINGS_GEOMETRY "addchannelsdialog/geometry"
@@ -86,7 +87,7 @@ void AddChannelsDialog::fillChannelsTrees(QList<QLCChannel *> allList, QVector<Q
         {
             QTreeWidgetItem *item = new QTreeWidgetItem(m_allTree);
             item->setText(0, ch->name());
-            item->setIcon(0, ch->getIcon());
+            item->setIcon(0, FixtureIcons::channel(*ch));
             item->setData(0, Qt::UserRole, QVariant(i));
         }
         i++;
@@ -97,7 +98,7 @@ void AddChannelsDialog::fillChannelsTrees(QList<QLCChannel *> allList, QVector<Q
         QTreeWidgetItem *item = new QTreeWidgetItem(m_modeTree);
         int index = allList.indexOf(ch);
         item->setText(0, ch->name());
-        item->setIcon(0, ch->getIcon());
+        item->setIcon(0, FixtureIcons::channel(*ch));
         item->setData(0, Qt::UserRole, QVariant(index));
     }
 }

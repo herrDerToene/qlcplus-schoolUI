@@ -26,5 +26,41 @@
     <file>icons/copy.svg</file>
     <file>icons/paste.svg</file>
     <file>icons/wizard.svg</file>
+    <file>icons/profile/axis-x.svg</file>
+    <file>icons/profile/axis-y.svg</file>
+    <file>icons/profile/beam.svg</file>
+    <file>icons/profile/beams.svg</file>
+    <file>icons/profile/changer.svg</file>
+    <file>icons/profile/dimmer.svg</file>
+    <file>icons/profile/effect.svg</file>
+    <file>icons/profile/fan.svg</file>
+    <file>icons/profile/flower.svg</file>
+    <file>icons/profile/focus.svg</file>
+    <file>icons/profile/gobo.svg</file>
+    <file>icons/profile/hazer.svg</file>
+    <file>icons/profile/index.svg</file>
+    <file>icons/profile/intensity.svg</file>
+    <file>icons/profile/iris.svg</file>
+    <file>icons/profile/laser.svg</file>
+    <file>icons/profile/lightness.svg</file>
+    <file>icons/profile/macro.svg</file>
+    <file>icons/profile/mixer.svg</file>
+    <file>icons/profile/moving-head.svg</file>
+    <file>icons/profile/none.svg</file>
+    <file>icons/profile/other.svg</file>
+    <file>icons/profile/pan.svg</file>
+    <file>icons/profile/pixels.svg</file>
+    <file>icons/profile/prism.svg</file>
+    <file>icons/profile/saturation.svg</file>
+    <file>icons/profile/scanner.svg</file>
+    <file>icons/profile/slow.svg</file>
+    <file>icons/profile/smoke.svg</file>
+    <file>icons/profile/speed.svg</file>
+    <file>icons/profile/strobe.svg</file>
+    <file>icons/profile/temperature.svg</file>
+    <file>icons/profile/tilt.svg</file>
+    <file>icons/profile/value.svg</file>
+    <file>icons/profile/wheel.svg</file>
+    <file>icons/profile/zoom.svg</file>
   </qresource>
 </RCC>

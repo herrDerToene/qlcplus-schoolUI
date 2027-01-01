@@ -41,6 +41,7 @@
 
 #include "capabilitywizard.h"
 #include "editchannel.h"
+#include "fixtureicons.h"
 #include "rangebar.h"
 #include <QBitArray>
 #include <QInputDialog>
@@ -64,14 +65,19 @@ EditChannel::EditChannel(QWidget *parent, QLCChannel *channel, bool embedded)
     m_currentCapability = NULL;
 
     setupUi(this);
+    FixtureIcons::button(m_removeCapabilityButton, "remove");
+    FixtureIcons::button(m_wizardButton, "wizard");
+    FixtureIcons::button(m_color1Button, "profile/wheel");
+    FixtureIcons::button(m_color2Button, "profile/wheel");
+    if (FixtureIcons::enabled())
+    {
+        m_typeCombo->setIconSize(QSize(20, 20));
+        m_presetCombo->setIconSize(QSize(20, 20));
+    }
     if (embedded)
     {
         setWindowFlags(Qt::Widget);
         buttonBox->hide();
-        m_removeCapabilityButton->setIcon(QIcon(":/school/icons/remove.svg"));
-        m_wizardButton->setIcon(QIcon(":/school/icons/wizard.svg"));
-        for (auto tool : {m_removeCapabilityButton, m_wizardButton})
-            tool->setIconSize(QSize(21,21));
         groupBox_2->setTitle(tr("Value ranges"));
         m_capabilityList->setMinimumHeight(130);
         for (auto combo : {m_typeCombo,m_presetCombo,m_capPresetCombo})
@@ -143,13 +149,13 @@ void EditChannel::init()
             this, SLOT(slotNameChanged(const QString&)));
 
     /* Get available presets and insert them into the groups combo */
-    auto customIcon = QIcon(m_embedded ? ":/school/icons/edit.svg" : ":/edit.png");
+    auto customIcon = QIcon(FixtureIcons::enabled() ? ":/school/icons/edit.svg" : ":/edit.png");
     m_presetCombo->addItem(customIcon, "Custom");
     for (int i = QLCChannel::Custom + 1; i < QLCChannel::LastPreset; i++)
     {
         QLCChannel ch;
         ch.setPreset(QLCChannel::Preset(i));
-        m_presetCombo->addItem(ch.getIcon(), ch.name() + " (" + ch.presetToString(QLCChannel::Preset(i)) + ")");
+        m_presetCombo->addItem(FixtureIcons::channel(ch), ch.name() + " (" + ch.presetToString(QLCChannel::Preset(i)) + ")");
     }
 
     if (m_channel->preset() != QLCChannel::Custom)
@@ -176,7 +182,7 @@ void EditChannel::init()
     {
         QLCChannel ch;
         ch.setGroup(QLCChannel::stringToGroup(grp));
-        m_typeCombo->addItem(ch.getIcon(), grp, ch.group());
+        m_typeCombo->addItem(FixtureIcons::channel(ch), grp, ch.group());
         if (m_channel->group() == ch.group())
             selectedIndex = m_typeCombo->count() - 1;
 
@@ -187,7 +193,7 @@ void EditChannel::init()
                 QLCChannel cc;
                 cc.setGroup(QLCChannel::Intensity);
                 cc.setColour(QLCChannel::stringToColour(color));
-                m_typeCombo->addItem(cc.getIcon(), color, cc.colour());
+                m_typeCombo->addItem(FixtureIcons::channel(cc), color, cc.colour());
                 if (m_channel->colour() == cc.colour())
                     selectedIndex = m_typeCombo->count() - 1;
             }

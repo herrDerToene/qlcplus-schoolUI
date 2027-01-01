@@ -42,6 +42,7 @@
 
 #include "editphysical.h"
 #include "editmode.h"
+#include "fixtureicons.h"
 #include "edithead.h"
 #include "util.h"
 
@@ -80,6 +81,15 @@ EditMode::~EditMode()
 
 void EditMode::init()
 {
+    FixtureIcons::button(m_addChannelButton, "add");
+    FixtureIcons::button(m_removeChannelButton, "minus");
+    FixtureIcons::button(m_raiseChannelButton, "up");
+    FixtureIcons::button(m_lowerChannelButton, "down");
+    FixtureIcons::button(m_addHeadButton, "add");
+    FixtureIcons::button(m_removeHeadButton, "remove");
+    FixtureIcons::button(m_editHeadButton, "edit");
+    FixtureIcons::button(m_raiseHeadButton, "up");
+    FixtureIcons::button(m_lowerHeadButton, "down");
     /* Channels page */
     connect(m_addChannelButton, SIGNAL(clicked()), this, SLOT(slotAddChannelClicked()));
     connect(m_removeChannelButton, SIGNAL(clicked()), this, SLOT(slotRemoveChannelClicked()));
@@ -284,7 +294,7 @@ void EditMode::refreshChannelList()
         QString str;
         item->setText(COL_NUM, str.asprintf("%.3d", (i + 1)));
         item->setText(COL_NAME, ch->name());
-        item->setIcon(COL_NAME, ch->getIcon());
+        item->setIcon(COL_NAME, FixtureIcons::channel(*ch));
         item->setData(COL_NAME, PROP_PTR, (qulonglong) ch);
 
         QStringList comboList;

@@ -50,6 +50,7 @@
 #endif
 
 #include "fixtureeditor.h"
+#include "fixtureicons.h"
 #include <QPainter>
 #include <QSignalBlocker>
 #include <QHeaderView>
@@ -84,6 +85,19 @@ QLCFixtureEditor::QLCFixtureEditor(QWidget *parent, QLCFixtureDef *fixtureDef,
     , m_modified(false)
 {
     setupUi(this);
+    if (FixtureIcons::enabled())
+    {
+        m_typeCombo->setIconSize(QSize(20, 20));
+        for (int i = 0; i < m_typeCombo->count(); ++i)
+            m_typeCombo->setItemIcon(i, FixtureIcons::fixture(QLCFixtureDef::stringToType(m_typeCombo->itemText(i))));
+    }
+    FixtureIcons::button(m_addModeButton, "add");
+    FixtureIcons::button(m_removeModeButton, "remove");
+    FixtureIcons::button(m_editModeButton, "edit");
+    FixtureIcons::button(m_cloneModeButton, "copy");
+    FixtureIcons::button(m_expandModesButton, "down");
+    FixtureIcons::button(m_addAliasButton, "add");
+    FixtureIcons::button(m_removeAliasButton, "remove");
     init();
     setCaption();
 
@@ -655,7 +669,7 @@ void QLCFixtureEditor::updateChannelItem(const QLCChannel *channel, QTreeWidgetI
 
     item->setToolTip(CH_COL_NAME, channel->name());
     item->setText(CH_COL_NAME, channel->name());
-    item->setIcon(CH_COL_NAME, channel->getIcon());
+    item->setIcon(CH_COL_NAME, FixtureIcons::channel(*channel));
     item->setText(CH_COL_GRP, QLCChannel::groupToString(channel->group()));
     item->setData(CH_COL_NAME, PROP_PTR, QVariant::fromValue((void *)channel));
 
@@ -682,10 +696,10 @@ void QLCFixtureEditor::updateChannelItem(const QLCChannel *channel, QTreeWidgetI
 
 void QLCFixtureEditor::slotChannelListContextMenuRequested()
 {
-    QAction editAction(QIcon(":/edit.png"), tr("Edit"), this);
-    QAction copyAction(QIcon(":/editcopy.png"), tr("Copy"), this);
-    QAction pasteAction(QIcon(":/editpaste.png"), tr("Paste"), this);
-    QAction removeAction(QIcon(":/editdelete.png"), tr("Remove"), this);
+    QAction editAction(FixtureIcons::enabled() ? FixtureIcons::icon("edit") : QIcon(":/edit.png"), tr("Edit"), this);
+    QAction copyAction(FixtureIcons::enabled() ? FixtureIcons::icon("copy") : QIcon(":/editcopy.png"), tr("Copy"), this);
+    QAction pasteAction(FixtureIcons::enabled() ? FixtureIcons::icon("paste") : QIcon(":/editpaste.png"), tr("Paste"), this);
+    QAction removeAction(FixtureIcons::enabled() ? FixtureIcons::icon("remove") : QIcon(":/editdelete.png"), tr("Remove"), this);
 
     /* Group menu */
     QMenu groupMenu;
@@ -956,13 +970,13 @@ void QLCFixtureEditor::slotExpandModes()
 
 void QLCFixtureEditor::slotModeListContextMenuRequested()
 {
-    QAction editAction(QIcon(":/edit.png"), tr("Edit"), this);
+    QAction editAction(FixtureIcons::enabled() ? FixtureIcons::icon("edit") : QIcon(":/edit.png"), tr("Edit"), this);
     connect(&editAction, SIGNAL(triggered(bool)),
             this, SLOT(slotEditMode()));
-    QAction cloneAction(QIcon(":/editcopy.png"), tr("Clone"), this);
+    QAction cloneAction(FixtureIcons::enabled() ? FixtureIcons::icon("copy") : QIcon(":/editcopy.png"), tr("Clone"), this);
     connect(&cloneAction, SIGNAL(triggered(bool)),
             this, SLOT(slotCloneMode()));
-    QAction removeAction(QIcon(":/editdelete.png"), tr("Remove"), this);
+    QAction removeAction(FixtureIcons::enabled() ? FixtureIcons::icon("remove") : QIcon(":/editdelete.png"), tr("Remove"), this);
     connect(&removeAction, SIGNAL(triggered(bool)),
             this, SLOT(slotRemoveMode()));
 
@@ -1031,7 +1045,7 @@ void QLCFixtureEditor::updateModeItem(const QLCFixtureMode *mode,
 
         QTreeWidgetItem *chitem = new QTreeWidgetItem(item);
         chitem->setText(MODE_COL_NAME, ch->name());
-        chitem->setIcon(MODE_COL_NAME, ch->getIcon());
+        chitem->setIcon(MODE_COL_NAME, FixtureIcons::channel(*ch));
         chitem->setText(MODE_COL_CHS, QString("%1").arg(i + 1));
         chitem->setFlags(Qt::NoItemFlags); /* No selection etc. */
     }

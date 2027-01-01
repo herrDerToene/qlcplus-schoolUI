@@ -18,6 +18,7 @@
 */
 
 #include "editphysical.h"
+#include "fixtureicons.h"
 #include "ui_editphysical.h"
 
 EditPhysical::EditPhysical(QLCPhysical physical, QWidget *parent)
@@ -26,6 +27,8 @@ EditPhysical::EditPhysical(QLCPhysical physical, QWidget *parent)
 
 {
     setupUi(this);
+    FixtureIcons::button(copyClipboardButton, "copy");
+    FixtureIcons::button(pasteClipboardButton, "paste");
 
     QString str;
 
