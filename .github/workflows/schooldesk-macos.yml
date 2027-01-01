@@ -1,12 +1,5 @@
 name: School Desk macOS
 on:
-  push:
-    branches: [schooldesk/macos]
-    paths-ignore:
-      - '**/*.md'
-      - 'platforms/macos/*.command'
-      - '.github/workflows/schooldesk-repack.yml'
-      - 'platforms/macos/package-schooldesk.sh'
   workflow_dispatch:
 
 permissions:

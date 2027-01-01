@@ -1,8 +1,7 @@
 name: School Desk ARM64 packaging and Xcode check
 on:
-  push:
-    branches: [schooldesk/macos]
-    paths: [.github/workflows/schooldesk-repack.yml]
+  workflow_dispatch:
+
 permissions:
   actions: read
   contents: read
