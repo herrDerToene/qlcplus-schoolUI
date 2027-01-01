@@ -22,23 +22,35 @@ jobs:
           persist-credentials: false
 
       - name: Install build dependencies
-        run: brew install mad libsndfile libftdi pkgconf
+        run: brew install mad libsndfile libftdi pkgconf ninja
 
       - uses: jurplel/install-qt-action@v4
         with:
+          cache: true
+          cache-key-prefix: schooldesk-qt-${{ runner.arch }}
           version: '6.10.2'
           dir: ${{ github.workspace }}/qt/
           target: desktop
           arch: clang_64
           modules: qtimageformats qtmultimedia qtserialport qtwebsockets
 
+      - uses: hendrikmuhs/ccache-action@v1.2.23
+        with:
+          key: schooldesk-macos-${{ runner.arch }}-qt6.10.2
+          max-size: 1G
+
       - name: Build School Desk and bundle Qt
         shell: bash
         run: |
           set -euo pipefail
-          cmake -S . -B build -DCMAKE_PREFIX_PATH="$QTDIR/lib/cmake" \
+          cmake -G Ninja -S . -B build -DCMAKE_PREFIX_PATH="$QTDIR/lib/cmake" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -Dqmlui=OFF -DSCHOOL_DESK_DEFAULT=ON -DDEVEL=OFF
-          cmake --build build --parallel "$(sysctl -n hw.ncpu)"
+          # Only ship targets installed in the macOS bundle. The full CI runs the test suite.
+          cmake --build build --parallel "$(sysctl -n hw.ncpu)" --target \
+            qlcplus qlcplus-fixtureeditor qlcplus-launcher translations \
+            hotplugmonitor qlcplusaudio sndfileplugin artnet e131 loopback osc os2l \
+            dmxusb peperoni udmx midiplugin enttecwing hidplugin velleman
           cmake --install build
           app="$HOME/QLC+.app"
           plist="$app/Contents/Info.plist"
