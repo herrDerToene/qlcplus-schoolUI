@@ -51,11 +51,16 @@ jobs:
           "$QTDIR/bin/macdeployqt" "$app" -always-overwrite
           mkdir -p "$app/Contents/PlugIns/iconengines"
           cp "$QTDIR/plugins/iconengines/libqsvgicon.dylib" "$app/Contents/PlugIns/iconengines/"
+          python3 platforms/macos/bundle-schooldesk-libs.py "$app"
           mv "$app" "$RUNNER_TEMP/School Desk.app"
+
+      - name: Ad hoc sign and test extracted ARM64 app
+        shell: bash
+        run: |
+          bash platforms/macos/package-schooldesk.sh
           cd "$RUNNER_TEMP"
-          ditto -c -k --keepParent "School Desk.app" SchoolDesk-Build.zip
           {
-            echo '### School Desk · lokales Signieren erforderlich'
+            echo '### School Desk · Apple Silicon · ad hoc signiert, nicht notarisiert'
             echo "Commit: $GITHUB_SHA · Architektur: $RUNNER_ARCH"
             echo 'SHA-256 für SchoolDesk-Build.zip'
             echo '~~~'
@@ -65,6 +70,6 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: SchoolDesk-macOS-${{ runner.arch }}-unsigned
+          archive: false
           path: ${{ runner.temp }}/SchoolDesk-Build.zip
           if-no-files-found: error
