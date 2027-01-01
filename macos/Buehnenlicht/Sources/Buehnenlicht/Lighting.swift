@@ -31,7 +31,7 @@ struct Lamp: Codable {
             return "Die Kanäle müssen zwischen 1 und 512 liegen."
         }
         if let other = others.first(where:{ start <= $0.end && end >= $0.start }) {
-            return "\(other.name) belegt bereits \($0.start)–\($0.end)."
+            return "\(other.name) belegt bereits \(other.start)–\(other.end)."
         }
         guard profile.roles.contains(where: { $0 != "-" }) else {
             return "Dieser Modus hat keine unterstützten Lichtkanäle. Wähle einen einfachen Dimmer- oder RGB-Modus."
@@ -50,7 +50,7 @@ final class Lighting {
     private var generation = 0
     private var fd: Int32 = -1
     private var destination = sockaddr_in()
-    private var portAddress = 0
+    private(set) var portAddress = 0
     var target = ""
     var enabled: Bool { fd >= 0 }
     var fault = ""
