@@ -1,0 +1,57 @@
+name: AppKit macOS
+on:
+  push:
+    branches: ['appkit/**']
+    paths: ['engine/**', 'resources/fixtures/**', 'hotplugmonitor/**', 'plugins/interfaces/**', 'CMakeLists.txt', 'variables.cmake', 'macos/Buehnenlicht/**', '.github/workflows/buehnenlicht.yml', '.github/workflows/build.yml']
+  workflow_dispatch:
+concurrency:
+  group: appkit-${{ github.ref }}-${{ vars.APPKIT_RUNNER || 'macos-26-intel' }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ${{ vars.APPKIT_RUNNER || 'macos-26-intel' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        id: engine
+        with:
+          path: macos/Buehnenlicht/Runtime
+          key: school-engine-6.8.3-${{ hashFiles('engine/**', 'hotplugmonitor/**', 'plugins/interfaces/**', 'resources/fixtures/**', 'variables.cmake', 'CMakeLists.txt', 'macos/Buehnenlicht/Engine/**', 'macos/Buehnenlicht/engine.sh') }}
+      - uses: jurplel/install-qt-action@v4
+        if: steps.engine.outputs.cache-hit != 'true'
+        with:
+          version: '6.8.3'
+          arch: clang_64
+          modules: qtmultimedia
+          cache: true
+      - name: Build QLC+ engine and read fixture definitions
+        if: steps.engine.outputs.cache-hit != 'true'
+        working-directory: macos/Buehnenlicht
+        run: bash engine.sh
+      - uses: actions/cache/save@v4
+        if: steps.engine.outputs.cache-hit != 'true'
+        with:
+          path: macos/Buehnenlicht/Runtime
+          key: ${{ steps.engine.outputs.cache-primary-key }}
+      - name: Build universal app and test extracted ZIP
+        working-directory: macos/Buehnenlicht
+        run: bash package.sh
+      - name: Upload macOS test build
+        id: app
+        uses: actions/upload-artifact@v7
+        with:
+          path: macos/Buehnenlicht/dist/Buehnenlicht-macOS.zip
+          archive: false
+          if-no-files-found: error
+          overwrite: true
+      - name: Link download
+        env:
+          URL: ${{ steps.app.outputs.artifact-url }}
+        run: |
+          echo "### [Bühnenlicht für macOS herunterladen ($GITHUB_RUN_NUMBER)]($URL)" >> "$GITHUB_STEP_SUMMARY"
+          echo "macOS 13+ · Apple Silicon und Intel · QLC+ · Art-Net optional · ad hoc signiert, nicht notarisiert" >> "$GITHUB_STEP_SUMMARY"
