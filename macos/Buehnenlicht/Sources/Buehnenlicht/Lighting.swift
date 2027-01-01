@@ -46,6 +46,7 @@ final class Lighting {
     private let input = Pipe(), output = Pipe()
     private var busy = false
     private var request = Data()
+    private var requestedAt = 0.0
     private var result = Data(repeating:0,count:512)
     private var generation = 0
     private var fd: Int32 = -1
@@ -156,9 +157,25 @@ final class Lighting {
             return
         }
         let bytes = Self.frame(lamps,cue,master,testing)
+        if busy && ProcessInfo.processInfo.systemUptime - requestedAt > 2 {
+            disable()
+            ready = false
+            fault = "Engine antwortet nicht"
+            process.terminate()
+            return
+        }
         if bytes != request && !busy {
+            requestedAt = ProcessInfo.processInfo.systemUptime
             busy = true
             request = bytes
+            // Fixtures with a separate dimmer should dim once, not again on RGB.
+            var fixedColors = [Int]()
+            for lamp in lamps where lamp.profile.roles.contains("D") {
+                for (offset, role) in lamp.profile.roles.enumerated() where "RGBWA".contains(role) {
+                    fixedColors.append(lamp.start-1+offset)
+                }
+            }
+            let colors = fixedColors
             let token = generation
             DispatchQueue.global(qos:.userInitiated).async {
                 do {
@@ -168,6 +185,9 @@ final class Lighting {
                         let chunk = self.output.fileHandleForReading.readData(ofLength:512-reply.count)
                         if chunk.isEmpty { throw CocoaError(.fileReadUnknown) }
                         reply.append(chunk)
+                    }
+                    if bytes[0] != 0 {
+                        for i in colors { reply[i] = bytes[i+1] }
                     }
                     let received = reply
                     DispatchQueue.main.async {
