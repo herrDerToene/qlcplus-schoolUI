@@ -18,16 +18,23 @@ if [[ -z "$archive" ]]; then
     archive=$(osascript -e 'POSIX path of (choose file with prompt "School Desk – Build-ZIP aus GitHub Actions wählen" of type {"public.zip-archive"})')
 fi
 [[ -f "$archive" ]] || fail "ZIP nicht gefunden."
-# Accept the outer GitHub artifact or the inner build. Authenticate the inner bytes.
-if unzip -Z1 "$archive" 'SchoolDesk-Build.zip' >/dev/null 2>&1; then
-    unzip -p "$archive" 'SchoolDesk-Build.zip' > "$tmp/build.zip"
-else
-    cp "$archive" "$tmp/build.zip"
-fi
+# Pin the first ARM64 artifact (#18406988588, commit 145750bbd). Later builds
+# publish a separate digest of the inner ZIP in their GitHub job summary.
 echo "Nur Builds aus einem geprüften Commit von herrDerToene/qlcplus-schoolUI signieren."
-read -r -p "SHA-256 aus der Zusammenfassung des GitHub-Laufs einfügen: " expected
-actual=$(shasum -a 256 "$tmp/build.zip" | cut -d ' ' -f 1)
-[[ "$expected" == "$actual" ]] || fail "Prüfsumme stimmt nicht überein. Keine Signierung."
+cp "$archive" "$tmp/input.zip"
+outer=$(shasum -a 256 "$tmp/input.zip" | cut -d ' ' -f 1)
+if unzip -Z1 "$tmp/input.zip" 'SchoolDesk-Build.zip' >/dev/null 2>&1; then
+    unzip -p "$tmp/input.zip" 'SchoolDesk-Build.zip' > "$tmp/build.zip"
+else
+    mv "$tmp/input.zip" "$tmp/build.zip"
+fi
+if [[ "$outer" == 761f2807bb22b19e83b4658c56773d53d0411ab6504574198ad1cfe7368f8f1e ]]; then
+    echo "GitHub-Build 145750bbd · Apple Silicon · SHA-256 bestätigt."
+else
+    read -r -p "SHA-256 aus der Zusammenfassung des GitHub-Laufs einfügen: " expected
+    actual=$(shasum -a 256 "$tmp/build.zip" | cut -d ' ' -f 1)
+    [[ "$expected" == "$actual" ]] || fail "Prüfsumme stimmt nicht überein. Keine Signierung."
+fi
 ditto -x -k "$tmp/build.zip" "$tmp/unpacked"
 app="$tmp/unpacked/School Desk.app"
 plist="$app/Contents/Info.plist"
