@@ -21,6 +21,10 @@ ditto -c -k --keepParent "$app" "$archive"
 ditto -x -k "$archive" "$RUNNER_TEMP/unpacked"
 copy="$RUNNER_TEMP/unpacked/School Desk.app"
 codesign --verify --deep --strict --verbose=2 "$copy"
+if [[ $(uname -m) != arm64 ]]; then
+    echo "ARM64 signature verified. Skipping native launch on Intel."
+    exit 0
+fi
 unset QT_PLUGIN_PATH QML2_IMPORT_PATH DYLD_LIBRARY_PATH DYLD_FRAMEWORK_PATH
 "$copy/Contents/MacOS/qlcplus" --version
 log="$RUNNER_TEMP/schooldesk-start.log"

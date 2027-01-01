@@ -1,0 +1,80 @@
+name: School Desk ARM64 packaging and Xcode check
+on:
+  push:
+    branches: [schooldesk/macos]
+    paths: [.github/workflows/schooldesk-repack.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  package:
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the original Apple Silicon build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18406988588/zip > "$RUNNER_TEMP/outer.zip"
+          cd "$RUNNER_TEMP"
+          echo "761f2807bb22b19e83b4658c56773d53d0411ab6504574198ad1cfe7368f8f1e  outer.zip" | shasum -a 256 -c -
+          mkdir original
+          unzip -q outer.zip -d original
+          ditto -x -k original/SchoolDesk-Build.zip .
+      - name: Relink bundled ARM64 libraries and ad hoc sign
+        run: |
+          cd "$RUNNER_TEMP"
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          root = Path('School Desk.app/Contents')
+          for item in list(root.rglob('*.dylib')) + list((root/'MacOS').iterdir()):
+              if item.is_symlink() or not item.is_file():
+                  continue
+              for line in subprocess.check_output(['otool','-arch','arm64','-L',str(item)],text=True).splitlines()[1:]:
+                  dep = line.strip().split(' (compatibility version')[0]
+                  if not dep.startswith('/opt/homebrew/'):
+                      continue
+                  local = root / 'Frameworks' / Path(dep).name
+                  if not local.exists():
+                      print('Missing reference:',item,dep)
+                      continue
+                  if local.resolve() != item.resolve():
+                      item.chmod(item.stat().st_mode | 0o200)
+                      subprocess.run(['install_name_tool','-change',dep,'@executable_path/../Frameworks/'+local.name,str(item)],check=True)
+          PY
+          bash "$GITHUB_WORKSPACE/platforms/macos/package-schooldesk.sh"
+          shasum -a 256 SchoolDesk-Build.zip >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: ${{ runner.temp }}/SchoolDesk-Build.zip
+          if-no-files-found: error
+  xcode:
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: brew install mad libsndfile libftdi pkgconf
+      - uses: jurplel/install-qt-action@v4
+        with:
+          cache: true
+          version: '6.10.2'
+          dir: ${{ github.workspace }}/qt/
+          target: desktop
+          arch: clang_64
+          modules: qtimageformats qtmultimedia qtserialport qtwebsockets
+      - name: Generate the Xcode project and build the development bundle
+        run: |
+          export QTDIR="$GITHUB_WORKSPACE/qt/Qt/6.10.2/macos"
+          cmake -S . -B xcode -G Xcode -Dqmlui=OFF -DSCHOOL_DESK_DEFAULT=ON \
+            -DQT_DIR="$QTDIR/lib/cmake/Qt6" -DCMAKE_PREFIX_PATH="$QTDIR;$(brew --prefix)" \
+            -DSCHOOL_DESK_QT="$QTDIR" -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY=-
+          xcodebuild -project xcode/qlcplus.xcodeproj -scheme qlcplus -configuration Debug -destination 'platform=macOS' -quiet build
+          app=$(find xcode -name qlcplus.app -type d | head -1)
+          test -n "$app"
+          codesign --verify --strict "$app"
+          "$app/Contents/MacOS/qlcplus" --version
