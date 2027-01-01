@@ -9,6 +9,8 @@ Dieses Paket enthält den Quellstand der neuen Qt-Widgets-Oberfläche. Der erste
 3. Das Skript installiert fehlende Homebrew-Pakete, lädt Qt 6.10.2 lokal und erzeugt mit CMake das Projekt `build-school-mac/xcode/qlcplus.xcodeproj`. In Xcode das Schema **qlcplus** und das Ziel **My Mac** wählen. Mit **⌘R** bauen und starten.
 4. Die lokale Ad-hoc-Signatur (Sign to Run Locally) ist voreingestellt. Dafür ist kein Apple-Entwicklerteam erforderlich. Die App startet direkt in School Desk. Unter Products → qlcplus.app → Show in Finder findest du das lokale Produkt.
 
+Das Skript setzt die Mindestversion aller Targets auf die Hauptversion des installierten macOS. Beispielsweise wird für macOS 27.2.1 das Deployment Target 27.0 verwendet, unabhängig von der SDK-Version. Bei einer falschen Mindestversion das Projekt schließen, im geklonten Ordner `git pull --ff-only` und anschließend `bash platforms/macos/SchoolDesk-Xcode.command` ausführen. Die erneute Konfiguration verwendet den bisherigen Build-Ordner.
+
 Bei weiteren Änderungen genügt ⌘R. Die App greift auf Bibliotheken im Build-Ordner und auf die lokal installierten Abhängigkeiten zu. Für die Weitergabe das vollständige App-Paket aus GitHub Actions verwenden. Xcode-Projektdateien erzeugt CMake bei Bedarf neu. Dauerhafte Einstellungen in den CMake-Dateien ändern.
 
 ## Alternativ im Terminal mit Ninja starten

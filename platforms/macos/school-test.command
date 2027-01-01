@@ -49,17 +49,22 @@ if [[ ! -f "$QTDIR/lib/cmake/Qt6/Qt6Config.cmake" ]]; then
         -m qtimageformats qtmultimedia qtserialport qtwebsockets
 fi
 export PATH="$QTDIR/bin:$PATH"
+# The installed SDK can be newer than the macOS version running Xcode.
+# Set the target for the entire build (including plugins), even with an existing cache.
+host_version=$(sw_vers -productVersion)
+deployment_target="${host_version%%.*}.0"
+echo "Lokales macOS $host_version · Mindestversion $deployment_target"
 if [[ "${1:-}" == --xcode ]]; then
     project="$build/xcode"
     cmake -S "$src" -B "$project" -G Xcode -Dqmlui=OFF -DSCHOOL_DESK_DEFAULT=ON \
-        -DQT_DIR="$QTDIR/lib/cmake/Qt6" -DCMAKE_PREFIX_PATH="$QTDIR;$prefix" \
+        -DCMAKE_OSX_DEPLOYMENT_TARGET="$deployment_target" -DQT_DIR="$QTDIR/lib/cmake/Qt6" -DCMAKE_PREFIX_PATH="$QTDIR;$prefix" \
         -DSCHOOL_DESK_QT="$QTDIR" -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY=-
     echo "In Xcode das Schema qlcplus und My Mac wählen, dann ⌘R drücken."
     open "$project/qlcplus.xcodeproj"
     exit 0
 fi
 cmake -S "$src" -B "$build" -G Ninja -Dqmlui=OFF -DCMAKE_BUILD_TYPE=Debug \
-    -DQT_DIR="$QTDIR/lib/cmake/Qt6" -DCMAKE_PREFIX_PATH="$QTDIR;$prefix" \
+    -DCMAKE_OSX_DEPLOYMENT_TARGET="$deployment_target" -DQT_DIR="$QTDIR/lib/cmake/Qt6" -DCMAKE_PREFIX_PATH="$QTDIR;$prefix" \
     -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="$run/MacOS"
 cmake --build "$build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-4}" \
     --target qlcplus artnet e131 loopback dmxusb midiplugin
