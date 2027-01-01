@@ -45,7 +45,17 @@ final class Desk: NSObject, NSApplicationDelegate {
     var draft = Cue(name:"Neue Szene")
     var step = 0
     var creating = false
-    enum Mode { case home, edit, wizard, performance }
+    enum Mode { case home, edit, wizard, performance, rig }
+    let lighting = Lighting()
+    var lamp = Lamp()
+    var editLamp: Int?
+    var setupStep = 0, rigPage = 0
+    weak var meter: NSTextField?
+    weak var outputLabel: NSTextField?
+    func applicationWillTerminate(_ notification: Notification) {
+        lighting.disable()
+        if lighting.process.isRunning { lighting.process.terminate() }
+    }
     var mode = Mode.home
     var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
@@ -135,7 +145,7 @@ final class Desk: NSObject, NSApplicationDelegate {
         stages.removeAll()
         clock = nil
         label("Bühnenlicht",22,20,155,21)
-        if mode != .wizard {
+        if mode != .wizard && mode != .rig {
             button(show.name+"  ▾",180,15,270) { self.choose() }
             if unlocked {
                 button(mode == .edit ? "Startseite" : "Bearbeiten",465,15,125) {
@@ -146,18 +156,23 @@ final class Desk: NSObject, NSApplicationDelegate {
             }
             button(unlocked ? "🔓 Sperren" : "🔒 Entsperren",610,15,155) { self.lock() }
         }
-        label("●  Simulation · kein DMX",790,22,244,15).textColor = .systemOrange
+        outputLabel = label(lighting.status,790,22,244,15)
+        if unlocked && mode == .home {
+            button("Scheinwerfer",290,75,165) { self.openRig() }
+        }
         switch mode {
         case .home: home()
         case .edit, .performance: editor()
         case .wizard: wizard()
+        case .rig: rig()
         }
-        if mode != .wizard {
+        if mode != .wizard && mode != .rig {
             label("Aktiv  ·  "+(live?.name ?? "Licht aus"),24,592,575,17).textColor = .systemMint
             masterLabel = label("Master  \(Int(master)) %",655,592,180)
             button("Licht aus",865,582,150) {
                 self.started = nil
                 self.live = nil
+                self.lighting.clear()
                 self.liveIndex = -1
                 self.render()
             }
@@ -251,6 +266,15 @@ final class Desk: NSObject, NSApplicationDelegate {
         render()
     }
     @objc func tick() {
+        lighting.tick(live,master)
+        outputLabel?.stringValue = lighting.status
+        outputLabel?.textColor = lighting.enabled ? .systemMint : .systemOrange
+        if let i = lighting.testing {
+            let item = lighting.lamps[i]
+            meter?.stringValue = item.name+"   ·   "+(item.start...item.end).prefix(10).map {
+                "\($0) → \(lighting.lastFrame[$0-1])"
+            }.joined(separator:"   ")
+        } else { meter?.stringValue = "Bereit" }
         for v in stages where v.cue.motion { v.needsDisplay = true }
         guard let start = started else { return }
         let remaining = show.cues[index].seconds - (now-start)
@@ -399,6 +423,11 @@ final class Desk: NSObject, NSApplicationDelegate {
             self.render()
         }
     }
+}
+
+if CommandLine.arguments.contains("--check-engine") {
+    checkEngine()
+    exit(0)
 }
 
 let app = NSApplication.shared

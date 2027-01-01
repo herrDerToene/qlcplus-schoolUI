@@ -2,7 +2,7 @@ name: AppKit macOS
 on:
   push:
     branches: ['appkit/**']
-    paths: ['macos/Buehnenlicht/**', '.github/workflows/buehnenlicht.yml', '.github/workflows/build.yml']
+    paths: ['engine/**', 'resources/fixtures/**', 'hotplugmonitor/**', 'plugins/interfaces/**', 'CMakeLists.txt', 'variables.cmake', 'macos/Buehnenlicht/**', '.github/workflows/buehnenlicht.yml', '.github/workflows/build.yml']
   workflow_dispatch:
 concurrency:
   group: appkit-${{ github.ref }}
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: engine
         with:
           path: macos/Buehnenlicht/Runtime
@@ -33,6 +33,11 @@ jobs:
         if: steps.engine.outputs.cache-hit != 'true'
         working-directory: macos/Buehnenlicht
         run: bash engine.sh
+      - uses: actions/cache/save@v4
+        if: steps.engine.outputs.cache-hit != 'true'
+        with:
+          path: macos/Buehnenlicht/Runtime
+          key: ${{ steps.engine.outputs.cache-primary-key }}
       - name: Build universal app and test extracted ZIP
         working-directory: macos/Buehnenlicht
         run: bash package.sh
@@ -49,4 +54,4 @@ jobs:
           URL: ${{ steps.app.outputs.artifact-url }}
         run: |
           echo "### [Bühnenlicht für macOS herunterladen ($GITHUB_RUN_NUMBER)]($URL)" >> "$GITHUB_STEP_SUMMARY"
-          echo "macOS 13+ · Apple Silicon und Intel · Simulation ohne DMX · ad hoc signiert, nicht notarisiert" >> "$GITHUB_STEP_SUMMARY"
+          echo "macOS 13+ · Apple Silicon und Intel · QLC+ · Art-Net optional · ad hoc signiert, nicht notarisiert" >> "$GITHUB_STEP_SUMMARY"

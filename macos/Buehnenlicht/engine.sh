@@ -25,7 +25,22 @@ cmake --build "$tmp/build" --target SchoolEngine --parallel 4
 mkdir -p Runtime
 cp -R "$tmp/build/SchoolEngine.app" Runtime/
 app=Runtime/SchoolEngine.app
-"$QT_ROOT_DIR/bin/macdeployqt" "$app" -no-plugins -no-translations -always-overwrite
+# This QCoreApplication needs frameworks only, no Qt GUI or device plugins.
+python3 - "$app" "$QT_ROOT_DIR/lib" <<'PY'
+import pathlib, subprocess, sys, re, shutil
+app, qt = map(pathlib.Path, sys.argv[1:])
+dest = app/'Contents/Frameworks'
+dest.mkdir(exist_ok=True)
+queue = [app/'Contents/MacOS/SchoolEngine']
+while queue:
+    binary = queue.pop()
+    links = subprocess.check_output(['otool','-L',str(binary)],text=True)
+    for name in set(re.findall(r'@rpath/(Qt\w+)\.framework/',links)):
+        target = dest/(name+'.framework')
+        if target.exists(): continue
+        shutil.copytree(qt/target.name,target,symlinks=True,ignore=shutil.ignore_patterns('Headers','Modules','*.prl','*.dSYM'))
+        queue.append(target/'Versions/A'/name)
+PY
 codesign --force --deep --sign - --timestamp=none "$app"
 bin="$app/Contents/MacOS/SchoolEngine"
 lipo "$bin" -verify_arch arm64 x86_64
