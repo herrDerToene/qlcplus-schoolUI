@@ -2,7 +2,15 @@ set(module_name "qlcplus")
 
 add_executable(${module_name} WIN32
     main.cpp
+    schooldesk.cpp
+    schoolicons.qrc
 )
+
+set_target_properties(${module_name} PROPERTIES AUTORCC ON)
+option(SCHOOL_DESK_DEFAULT "Start the Widgets executable in School Desk mode" OFF)
+if(SCHOOL_DESK_DEFAULT)
+    target_compile_definitions(${module_name} PRIVATE SCHOOL_DESK_DEFAULT)
+endif()
 
 target_include_directories(${module_name} PRIVATE
     ../engine/src

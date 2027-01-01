@@ -35,6 +35,7 @@ private slots:
     void values();
     void cueStack();
     void resetUniverse();
+    void removeUniverse();
     void xml();
 
 private:

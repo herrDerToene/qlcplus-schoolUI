@@ -82,12 +82,14 @@ InputOutputManager::InputOutputManager(QWidget* parent, Doc* doc)
 
     m_addUniverseAction = new QAction(QIcon(":/edit_add.png"),
                                    tr("Add U&niverse"), this);
+    m_addUniverseAction->setObjectName("addUniverse");
     m_addUniverseAction->setShortcut(QKeySequence("CTRL+N"));
     connect(m_addUniverseAction, SIGNAL(triggered(bool)),
             this, SLOT(slotAddUniverse()));
 
     m_deleteUniverseAction = new QAction(QIcon(":/edit_remove.png"),
                                    tr("&Delete Universe"), this);
+    m_deleteUniverseAction->setObjectName("deleteUniverse");
     m_deleteUniverseAction->setShortcut(QKeySequence("CTRL+D"));
     connect(m_deleteUniverseAction, SIGNAL(triggered(bool)),
             this, SLOT(slotDeleteUniverse()));
@@ -131,6 +133,7 @@ InputOutputManager::InputOutputManager(QWidget* parent, Doc* doc)
 
     /* Universes list */
     m_list = new QListWidget(this);
+    m_list->setObjectName("universes");
     m_list->setItemDelegate(new UniverseItemWidget(m_list));
     m_splitter->widget(0)->layout()->addWidget(m_list);
 

@@ -1,0 +1,70 @@
+name: School Desk macOS
+on:
+  push:
+    branches: [schooldesk/macos]
+    paths-ignore:
+      - '**/*.md'
+      - 'platforms/macos/*.command'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 100
+    env:
+      QTDIR: ${{ github.workspace }}/qt/Qt/6.10.2/macos
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: brew install mad libsndfile libftdi pkgconf
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.10.2'
+          dir: ${{ github.workspace }}/qt/
+          target: desktop
+          arch: clang_64
+          modules: qtimageformats qtmultimedia qtserialport qtwebsockets
+
+      - name: Build School Desk and bundle Qt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -DCMAKE_PREFIX_PATH="$QTDIR/lib/cmake" \
+            -Dqmlui=OFF -DSCHOOL_DESK_DEFAULT=ON -DDEVEL=OFF
+          cmake --build build --parallel "$(sysctl -n hw.ncpu)"
+          cmake --install build
+          app="$HOME/QLC+.app"
+          plist="$app/Contents/Info.plist"
+          plutil -replace CFBundleExecutable -string qlcplus "$plist"
+          plutil -replace CFBundleName -string "School Desk" "$plist"
+          plutil -replace CFBundleIdentifier -string com.github.herrdertoene.schooldesk "$plist"
+          for file in Frameworks/libsndfile.1.dylib MacOS/qlcplus MacOS/qlcplus-fixtureeditor; do
+            platforms/macos/fix_dylib_deps.sh "$app/Contents/$file"
+          done
+          "$QTDIR/bin/macdeployqt" "$app" -always-overwrite
+          mkdir -p "$app/Contents/PlugIns/iconengines"
+          cp "$QTDIR/plugins/iconengines/libqsvgicon.dylib" "$app/Contents/PlugIns/iconengines/"
+          mv "$app" "$RUNNER_TEMP/School Desk.app"
+          cd "$RUNNER_TEMP"
+          ditto -c -k --keepParent "School Desk.app" SchoolDesk-Build.zip
+          {
+            echo '### School Desk · lokales Signieren erforderlich'
+            echo "Commit: $GITHUB_SHA · Architektur: $RUNNER_ARCH"
+            echo 'SHA-256 für SchoolDesk-Build.zip'
+            echo '~~~'
+            shasum -a 256 SchoolDesk-Build.zip | cut -d ' ' -f 1
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SchoolDesk-macOS-${{ runner.arch }}-unsigned
+          path: ${{ runner.temp }}/SchoolDesk-Build.zip
+          if-no-files-found: error

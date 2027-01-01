@@ -31,6 +31,7 @@
 #include "cuestack.h"
 #include "universe.h"
 #include "doc.h"
+#include "inputoutputmap.h"
 
 #define PROP_ID "id"
 
@@ -44,6 +45,13 @@ SimpleDeskEngine::SimpleDeskEngine(Doc* doc)
 {
     qDebug() << Q_FUNC_INFO;
     Q_ASSERT(doc != NULL);
+    connect(doc->inputOutputMap(), &InputOutputMap::universeRemoved, this, [this](quint32 id) {
+        QMutexLocker locker(&m_mutex);
+        m_fadersMap.remove(id);
+        auto it = m_values.lowerBound(id << 9);
+        while (it != m_values.end() && (it.key() >> 9) == id)
+            it = m_values.erase(it);
+    });
     doc->masterTimer()->registerDMXSource(this);
 }
 
@@ -338,6 +346,8 @@ void SimpleDeskEngine::writeDMX(MasterTimer *timer, QList<Universe *> ua)
             {
                 quint32 channel = command.second;
                 quint32 universe = channel >> 9;
+                if (universe >= quint32(ua.count()))
+                    continue;
                 QSharedPointer<GenericFader> fader = m_fadersMap.value(universe, QSharedPointer<GenericFader>());
                 if (!fader.isNull())
                 {
@@ -372,6 +382,8 @@ void SimpleDeskEngine::writeDMX(MasterTimer *timer, QList<Universe *> ua)
         {
             it.next();
             int uni = it.key() >> 9;
+            if (uni >= ua.count())
+                continue;
             int address = it.key();
             uchar value = it.value();
             FadeChannel *fc = getFader(ua, uni, Fixture::invalidId(), address);

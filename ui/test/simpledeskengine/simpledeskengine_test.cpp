@@ -29,6 +29,7 @@
 #undef private
 
 #include <QBuffer>
+#include "inputoutputmap.h"
 #include <QXmlStreamWriter>
 #include <QXmlStreamReader>
 #include "simpledeskengine_test.h"
@@ -72,6 +73,27 @@ void SimpleDeskEngine_Test::resetUniverse()
     QVERIFY(eng.hasChannel(5));
     QCOMPARE(eng.m_commandQueue.last().first, int(SimpleDeskEngine::ResetUniverse));
     QCOMPARE(eng.m_commandQueue.last().second, quint32(1));
+}
+
+void SimpleDeskEngine_Test::removeUniverse()
+{
+    SimpleDeskEngine eng(m_doc);
+    auto io = m_doc->inputOutputMap();
+    QVERIFY(io->addUniverse());
+    const uint last = io->universesCount() - 1;
+    const uint start = last * 512;
+    eng.setValue(start - 1, 100);
+    eng.setValue(start, 50);
+    eng.setValue(start + 511, 200);
+    eng.writeDMX(m_doc->masterTimer(), io->universes());
+    QVERIFY(eng.m_fadersMap.contains(last));
+
+    eng.resetChannel(start);
+    QVERIFY(io->removeUniverse(last));
+    QVERIFY(!eng.m_fadersMap.contains(last));
+    QVERIFY(!eng.hasChannel(start + 511));
+    QVERIFY(eng.hasChannel(start - 1));
+    eng.writeDMX(m_doc->masterTimer(), io->universes());
 }
 
 void SimpleDeskEngine_Test::xml()

@@ -1,6 +1,9 @@
 name: QLCplus Github Actions CI Build
 
-on: ["push", "pull_request"]
+on:
+  push:
+    branches-ignore: [schooldesk/macos]
+  pull_request:
 
 jobs:
   build-linux:

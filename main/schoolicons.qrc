@@ -1,0 +1,27 @@
+<RCC>
+  <qresource prefix="/school">
+    <file>icons/add.svg</file>
+    <file>icons/blackout.svg</file>
+    <file>icons/check.svg</file>
+    <file>icons/console.svg</file>
+    <file>icons/create.svg</file>
+    <file>icons/down.svg</file>
+    <file>icons/edit.svg</file>
+    <file>icons/fixture.svg</file>
+    <file>icons/input.svg</file>
+    <file>icons/left.svg</file>
+    <file>icons/minus.svg</file>
+    <file>icons/open.svg</file>
+    <file>icons/output.svg</file>
+    <file>icons/patch.svg</file>
+    <file>icons/play.svg</file>
+    <file>icons/plug.svg</file>
+    <file>icons/remove.svg</file>
+    <file>icons/reset.svg</file>
+    <file>icons/right.svg</file>
+    <file>icons/save.svg</file>
+    <file>icons/save-as.svg</file>
+    <file>icons/settings.svg</file>
+    <file>icons/up.svg</file>
+  </qresource>
+</RCC>

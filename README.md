@@ -68,6 +68,10 @@ Click the badge below to see the currently confirmed issues with QLC+. Perhaps y
 [![Help Wanted](https://img.shields.io/github/issues/mcallegari/qlcplus/issue%20confirmed?logo=github&color=red)](https://github.com/mcallegari/qlcplus/issues?q=is%3Aopen+is%3Aissue+label%3A%22issue+confirmed%22)
 
 
+## School Desk
+
+Run the Qt Widgets build with `qlcplus --school` to open the German [fixture editor and fader console](main/SchoolDesk.md). Use `--open show.qxw` to load a workspace at startup.
+
 ## Building QLC+
 
 Compilation guides and platform-specific instructions are available in our [GitHub Wiki](https://github.com/mcallegari/qlcplus/wiki).

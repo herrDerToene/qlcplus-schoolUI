@@ -44,6 +44,7 @@
 #include "webaccess.h"
 #include "webaccessauth.h"
 #include "app.h"
+#include "schooldesk.h"
 #include "doc.h"
 
 /* Use this namespace for command-line arguments so that we don't pollute
@@ -54,6 +55,11 @@ namespace QLCArgs
      * If true, switch to operate mode after ALL initialization is done.
      */
     bool operate = false;
+#ifdef SCHOOL_DESK_DEFAULT
+    bool school = true;
+#else
+    bool school = false;
+#endif
 
     /**
      * Specifies a workspace file name to load after all initialization
@@ -170,6 +176,7 @@ void printUsage()
     cout << "  -n or --nogui\t\t\tStart the application with the GUI hidden (requires --nowm)" << endl;
     cout << "  -o or --open <file>\t\tOpen the specified workspace file" << endl;
     cout << "  -p or --operate\t\tStart in operate mode" << endl;
+    cout << "  --school\t\t\tFixtures and fader console" << endl;
     cout << "  -v or --version\t\tPrint version information" << endl;
     cout << "  -w or --web\t\t\tEnable remote web access" << endl;
     cout << "  -wp or --web-port <port>\t\tSet the port to use for web access" << endl;
@@ -205,6 +212,8 @@ bool parseArgs()
                     QLCArgs::closeButtonRect = rect;
             }
         }
+        else if (arg == "--school")
+            QLCArgs::school = true;
         else if (arg == "-d" || arg == "--debug")
         {
             if (it.hasNext() == true)
@@ -350,6 +359,8 @@ int main(int argc, char** argv)
         app.disableGUI();
 
     app.startup();
+    if (QLCArgs::school && !QLCArgs::noGui && !QLCArgs::kioskMode)
+        installSchoolDesk(app);
     app.show();
 
     if (QLCArgs::workspace.isEmpty() == false)
