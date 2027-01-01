@@ -5,13 +5,13 @@ on:
     paths: ['engine/**', 'resources/fixtures/**', 'hotplugmonitor/**', 'plugins/interfaces/**', 'CMakeLists.txt', 'variables.cmake', 'macos/Buehnenlicht/**', '.github/workflows/buehnenlicht.yml', '.github/workflows/build.yml']
   workflow_dispatch:
 concurrency:
-  group: appkit-${{ github.ref }}
+  group: appkit-${{ github.ref }}-${{ vars.APPKIT_RUNNER || 'macos-26-intel' }}
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ vars.APPKIT_RUNNER || 'macos-26-intel' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
