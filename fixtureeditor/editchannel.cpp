@@ -41,6 +41,10 @@
 
 #include "capabilitywizard.h"
 #include "editchannel.h"
+#include <QBitArray>
+#include <QInputDialog>
+#include <QPushButton>
+#include <QSignalBlocker>
 #include "util.h"
 
 #define SETTINGS_GEOMETRY "editchannel/geometry"
@@ -172,8 +176,44 @@ void EditChannel::init()
 
     refreshCapabilities();
 
+    auto split = new QPushButton(tr("Split range…"), this);
+    split->setObjectName("splitRange");
+    split->setAutoDefault(false);
+    gridLayout->addWidget(split, 7, 0, Qt::AlignLeft);
+    split->setEnabled(false);
+    auto updateSplit = [=] {
+        auto cap = currentCapability();
+        split->setEnabled(m_channel->preset() == QLCChannel::Custom && cap && cap->min() < cap->max());
+    };
+    connect(m_capabilityList, &QTableWidget::currentCellChanged, this, updateSplit);
+    connect(m_presetCombo, QOverload<int>::of(&QComboBox::activated), this, updateSplit);
+    connect(split, &QPushButton::clicked, this, [=] {
+        auto cap = currentCapability();
+        if (!cap || cap->min() >= cap->max())
+            return;
+        bool ok;
+        int start = QInputDialog::getInt(this, tr("Split range…"), tr("First value of the new range"),
+            cap->middle() + 1, cap->min() + 1, cap->max(), 1, &ok);
+        if (!ok)
+            return;
+        auto next = new QLCCapability(start, cap->max());
+        cap->setMax(start - 1);
+        if (!m_channel->addCapability(next))
+        {
+            cap->setMax(next->max());
+            delete next;
+            return;
+        }
+        refreshCapabilities();
+        int row = m_channel->capabilities().indexOf(next);
+        m_capabilityList->setCurrentCell(row, COL_NAME);
+        m_capabilityList->editItem(m_capabilityList->item(row, COL_NAME));
+        checkOverlapping();
+    });
+
     /* Capability list connections */
     connect(m_capabilityList, SIGNAL(cellChanged(int,int)), this, SLOT(slotCapabilityCellChanged(int,int)));
+    connect(m_capabilityList, &QTableWidget::cellChanged, this, updateSplit);
     connect(m_capabilityList, SIGNAL(currentCellChanged(int,int,int,int)),
             this, SLOT(slotCapabilityCellSelected(int,int,int,int)));
 
@@ -315,7 +355,7 @@ void EditChannel::slotCapabilityCellChanged(int row, int column)
         {
             if (column == COL_MIN)
             {
-                if (newValue < cap->max())
+                if (newValue <= cap->max())
                     cap->setMin(newValue);
                 else
                     restore = true;
@@ -343,6 +383,12 @@ void EditChannel::slotCapabilityCellChanged(int row, int column)
 void EditChannel::slotCapabilityCellSelected(int currentRow, int currentColumn,
                                              int previousRow, int previousColumn)
 {
+    if (currentRow < 0)
+    {
+        m_currentCapability = nullptr;
+        updateCapabilityPresetGroup(false);
+        return;
+    }
     QTableWidgetItem *prevItem = m_capabilityList->item(previousRow, previousColumn);
     QTableWidgetItem *currItem = m_capabilityList->item(currentRow, currentColumn);
 
@@ -365,7 +411,7 @@ void EditChannel::slotCapabilityCellSelected(int currentRow, int currentColumn,
                 if (cap)
                 {
                     // maximum already reached. Nothing to do here
-                    if (min == 255)
+                    if (cap->max() == 255)
                     {
                         m_currentCapability = NULL;
                         updateCapabilityPresetGroup(false);
@@ -433,6 +479,7 @@ void EditChannel::slotRemoveCapabilityClicked()
         delete item;
     }
 
+    checkOverlapping();
     m_currentCapability = currentCapability();
     if (m_currentCapability != NULL)
         setupCapabilityGroup();
@@ -561,6 +608,9 @@ void EditChannel::slotValue2SpinChanged(double value)
 
 void EditChannel::refreshCapabilities()
 {
+    QSignalBlocker block(m_capabilityList);
+    m_currentCapability = nullptr;
+    updateCapabilityPresetGroup(false);
     m_channel->sortCapabilities();
 
     QListIterator <QLCCapability*> it(m_channel->capabilities());
@@ -617,6 +667,7 @@ void EditChannel::refreshCapabilities()
 
     m_capabilityList->resizeColumnToContents(COL_MIN);
     m_capabilityList->resizeColumnToContents(COL_MAX);
+    checkOverlapping();
 }
 
 QLCCapability *EditChannel::currentCapability()
@@ -742,20 +793,16 @@ void EditChannel::updateCapabilityPresetGroup(bool show)
 
 void EditChannel::checkOverlapping()
 {
-    char valArray[256];
-    memset(valArray, 0, 256);
-
-    m_invalidMinMax->setVisible(false);
-
-    QListIterator <QLCCapability*> it(m_channel->capabilities());
-    while (it.hasNext() == true)
+    QBitArray used(256);
+    bool overlap = false;
+    for (auto cap : m_channel->capabilities())
     {
-        QLCCapability *cap = it.next();
-        for (int i = cap->min(); i <= cap->max(); i++)
+        for (int i = cap->min(); i <= cap->max(); ++i)
         {
-            if (valArray[i])
-                m_invalidMinMax->setVisible(true);
+            overlap |= used.testBit(i);
+            used.setBit(i);
         }
-        memset(valArray + cap->min(), 1, (cap->max() - cap->min()) + 1);
     }
+    m_invalidMinMax->setVisible(overlap);
+    buttonBox->button(QDialogButtonBox::Ok)->setEnabled(!overlap);
 }

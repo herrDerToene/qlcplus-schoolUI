@@ -54,9 +54,13 @@
 #include "editchannel.h"
 #include "editmode.h"
 #include "util.h"
-#include "app.h"
+#include <QApplication>
 
-extern App *_app;
+static ChannelClipboard *channelClipboard()
+{
+    static auto clipboard = new ChannelClipboard(qApp);
+    return clipboard;
+}
 
 #define PROP_PTR Qt::UserRole
 
@@ -83,7 +87,7 @@ QLCFixtureEditor::QLCFixtureEditor(QWidget *parent, QLCFixtureDef *fixtureDef,
     setModified(false);
 
     /* Connect to be able to enable/disable clipboard actions */
-    connect(_app, SIGNAL(clipboardChanged()), this, SLOT(slotClipboardChanged()));
+    connect(channelClipboard(), &ChannelClipboard::changed, this, &QLCFixtureEditor::slotClipboardChanged);
 
     /* Initial update to clipboard actions */
     slotClipboardChanged();
@@ -253,6 +257,11 @@ bool QLCFixtureEditor::checkManufacturerModel()
     return true;
 }
 
+void QLCFixtureEditor::applyPhysical()
+{
+    m_fixtureDef->setPhysical(m_phyEdit->physical());
+}
+
 bool QLCFixtureEditor::save()
 {
     if (checkManufacturerModel() == false)
@@ -272,7 +281,7 @@ bool QLCFixtureEditor::save()
     }
     else
     {
-        m_fixtureDef->setPhysical(m_phyEdit->physical());
+        applyPhysical();
         QFile::FileError error = m_fixtureDef->saveXML(m_fileName);
         if (error == QFile::NoError)
         {
@@ -329,7 +338,7 @@ bool QLCFixtureEditor::saveAs()
         if (path.right(KExtFixture.length()) != KExtFixture)
             path += KExtFixture;
 
-        m_fixtureDef->setPhysical(m_phyEdit->physical());
+        applyPhysical();
         QFile::FileError error = m_fixtureDef->saveXML(path);
         if (error == QFile::NoError)
         {
@@ -501,34 +510,18 @@ void QLCFixtureEditor::slotRemoveChannel()
                               .arg(channel->name()),
                               QMessageBox::Yes, QMessageBox::No) == QMessageBox::Yes)
     {
-        QTreeWidgetItem *item;
-        QTreeWidgetItem *next;
-
-        item = m_channelList->currentItem();
-        if (m_channelList->itemBelow(item) != NULL)
-            next = m_channelList->itemBelow(item);
-        else if (m_channelList->itemAbove(item) != NULL)
-            next = m_channelList->itemAbove(item);
-        else
-            next = NULL;
-
-        // Remove the selected channel from the fixture (also deleted)
-        m_fixtureDef->removeChannel(currentChannel());
-        delete item;
-
-        m_channelList->setCurrentItem(next);
-        setModified();
-
-        // Remove channel from modes and set nullptr for acts on channels
-        for (int i = 0; i < m_modeList->topLevelItemCount(); ++i)
+        for (auto mode : m_fixtureDef->modes())
         {
-            QTreeWidgetItem *item = m_modeList->topLevelItem(i);
-            QLCFixtureMode *mode = (QLCFixtureMode*)item->data(MODE_COL_NAME, PROP_PTR).toULongLong();
-            quint32 chIndex = mode->channelNumber(channel);
-            if (chIndex != QLCChannel::invalid())
-                mode->setChannelActsOn(chIndex, QLCChannel::invalid());
+            auto channels = mode->channels().toList();
+            if (channels.removeAll(channel))
+                EditMode::setChannels(mode, channels);
         }
-
+        m_fixtureDef->removeChannel(channel);
+        delete m_channelList->currentItem();
+        setModified();
+        refreshAliasList();
+        refreshAliasAllChannels();
+        refreshAliasTree();
         refreshModeList();
     }
 }
@@ -566,6 +559,7 @@ void QLCFixtureEditor::slotEditChannel()
 
             QTreeWidgetItem *item = m_channelList->currentItem();
             updateChannelItem(real, item);
+            refreshModeList();
             m_channelList->resizeColumnToContents(CH_COL_NAME);
 
             refreshAliasList();
@@ -577,12 +571,16 @@ void QLCFixtureEditor::slotEditChannel()
 
 void QLCFixtureEditor::slotCopyChannel()
 {
-    _app->setCopyChannel(currentChannel());
+    if (auto channel = currentChannel())
+    {
+        channelClipboard()->channel.reset(channel->createCopy());
+        emit channelClipboard()->changed();
+    }
 }
 
 void QLCFixtureEditor::slotPasteChannel()
 {
-    QLCChannel *ch = _app->copyChannel();
+    QLCChannel *ch = channelClipboard()->channel.data();
     if (ch != NULL && m_fixtureDef != NULL)
     {
         /* Create new mode and an item for it */
@@ -698,7 +696,7 @@ void QLCFixtureEditor::slotChannelListContextMenuRequested()
         removeAction.setEnabled(false);
     }
 
-    if (_app->copyChannel() == NULL)
+    if (channelClipboard()->channel.data() == NULL)
         pasteAction.setEnabled(false);
 
     QAction *selectedAction = menu.exec(QCursor::pos());
@@ -769,7 +767,7 @@ void QLCFixtureEditor::slotModeListSelectionChanged(QTreeWidgetItem *item)
 
 void QLCFixtureEditor::slotAddMode()
 {
-    EditMode em(_app, m_fixtureDef);
+    EditMode em(this, m_fixtureDef);
     connect(&em, SIGNAL(copyToClipboard(QLCPhysical)),
             this, SLOT(slotCopyPhysicalClipboard(QLCPhysical)));
 
@@ -1225,7 +1223,7 @@ void QLCFixtureEditor::slotRemoveAliasClicked()
 
 void QLCFixtureEditor::slotClipboardChanged()
 {
-    if (_app->copyChannel() != NULL)
+    if (channelClipboard()->channel.data() != NULL)
         m_pasteChannelButton->setEnabled(true);
     else
         m_pasteChannelButton->setEnabled(false);

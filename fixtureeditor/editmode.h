@@ -60,6 +60,7 @@ protected:
 public:
     /** Get the mode that was being edited. Don't save the pointer! */
     QLCFixtureMode *mode();
+    static void setChannels(QLCFixtureMode *mode, const QList<QLCChannel *> &channels);
 
 private:
     QLCFixtureMode *m_mode;
@@ -78,9 +79,6 @@ protected:
     QLCChannel *currentChannel();
     void selectChannel(const QString &name);
     void disableComboItem(QComboBox *comboBox, int index);
-
-private slots:
-    void setActsOnChannel(int index);
 
     /************************************************************************
      * Heads page

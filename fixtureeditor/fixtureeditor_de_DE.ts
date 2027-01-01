@@ -171,6 +171,14 @@
 <context>
     <name>EditChannel</name>
     <message>
+        <source>Split range…</source>
+        <translation>Bereich teilen …</translation>
+    </message>
+    <message>
+        <source>First value of the new range</source>
+        <translation>Erster Wert des neuen Bereichs</translation>
+    </message>
+    <message>
         <location filename="editchannel.ui" line="33"/>
         <source>Edit Channel</source>
         <translation>Kanal bearbeiten</translation>
@@ -689,7 +697,7 @@
     <message>
         <location filename="fixtureeditor.ui" line="474"/>
         <source>Modes</source>
-        <translation>Modus</translation>
+        <translation>Modi</translation>
     </message>
     <message>
         <location filename="fixtureeditor.ui" line="503"/>

@@ -144,15 +144,39 @@ void EditMode::slotAddChannelClicked()
 
     QList<QLCChannel *> newChannelList = ach.getModeChannelsList();
 
-    // clear the previous list
-    m_mode->removeAllChannels();
-
-    // Append the channels
-    foreach (QLCChannel *ch, newChannelList)
-        m_mode->insertChannel(ch, m_mode->channels().size());
-
-    // Easier to refresh the whole list
+    setChannels(m_mode, newChannelList);
     refreshChannelList();
+    refreshHeadList();
+}
+
+// Head membership and ActsOn are stored as DMX offsets, not channel IDs.
+void EditMode::setChannels(QLCFixtureMode *mode, const QList<QLCChannel *> &channels)
+{
+    const auto old = mode->channels();
+    auto remap = [&](quint32 index) -> int {
+        return index < quint32(old.size()) ? channels.indexOf(old.at(index)) : -1;
+    };
+    QMap<int, int> links;
+    for (int i = 0; i < old.size(); ++i)
+    {
+        int target = remap(mode->channelActsOn(i));
+        if (target >= 0 && remap(i) >= 0)
+            links.insert(remap(i), target);
+        mode->setChannelActsOn(i, QLCChannel::invalid());
+    }
+    mode->removeAllChannels();
+    for (auto channel : channels)
+        mode->insertChannel(channel, mode->channels().size());
+    for (auto it = links.cbegin(); it != links.cend(); ++it)
+        mode->setChannelActsOn(it.key(), it.value());
+    for (int i = 0; i < mode->heads().size(); ++i)
+    {
+        QLCFixtureHead head;
+        for (uint index : mode->heads().at(i).channels())
+            if (remap(index) >= 0)
+                head.addChannel(remap(index));
+        mode->replaceHead(i, head);
+    }
 }
 
 void EditMode::slotRemoveChannelClicked()
@@ -172,7 +196,10 @@ void EditMode::slotRemoveChannelClicked()
             select = item->text(COL_NAME);
 
         // Remove the channel and the listview item
-        m_mode->removeChannel(ch);
+        auto channels = m_mode->channels().toList();
+        channels.removeAll(ch);
+        setChannels(m_mode, channels);
+        refreshHeadList();
         delete m_channelList->currentItem();
 
         // Easier to refresh the whole list than to decrement all
@@ -198,8 +225,10 @@ void EditMode::slotRaiseChannelClicked()
     if (index < 0)
         return;
 
-    m_mode->removeChannel(ch);
-    m_mode->insertChannel(ch, index);
+    auto channels = m_mode->channels().toList();
+    channels.move(m_mode->channelNumber(ch), index);
+    setChannels(m_mode, channels);
+    refreshHeadList();
 
     refreshChannelList();
     selectChannel(ch->name());
@@ -219,8 +248,10 @@ void EditMode::slotLowerChannelClicked()
     if (index >= m_mode->channels().size())
         return;
 
-    m_mode->removeChannel(ch);
-    m_mode->insertChannel(ch, index);
+    auto channels = m_mode->channels().toList();
+    channels.move(m_mode->channelNumber(ch), index);
+    setChannels(m_mode, channels);
+    refreshHeadList();
 
     refreshChannelList();
     selectChannel(ch->name());
@@ -276,7 +307,9 @@ void EditMode::refreshChannelList()
 
         m_channelList->setItemWidget(item, COL_ACTS_ON, comboBox);
 
-        connect(comboBox, SIGNAL(currentIndexChanged(int)), this, SLOT(setActsOnChannel(int)));
+        connect(comboBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, i](int index) {
+            m_mode->setChannelActsOn(i, index <= 0 ? QLCChannel::invalid() : index - 1);
+        });
     }
     m_channelList->header()->resizeSections(QHeaderView::ResizeToContents);
 }
@@ -307,14 +340,6 @@ void EditMode::selectChannel(const QString &name)
 
         ++it;
     }
-}
-
-void EditMode::setActsOnChannel(int index)
-{
-    quint32 chIndex = m_mode->channelNumber(currentChannel());
-    quint32 actsOnChannel = index == 0 ? QLCChannel::invalid() : index - 1;
-
-    m_mode->setChannelActsOn(chIndex, actsOnChannel);
 }
 
 /****************************************************************************

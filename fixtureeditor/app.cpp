@@ -62,8 +62,6 @@ App::App(QWidget *parent) : QMainWindow(parent)
     m_helpMenu = NULL;
     m_toolBar = NULL;
 
-    m_copyChannel = NULL;
-
     setWindowTitle(App::longName());
     setWindowIcon(QIcon(":/qlcplus-fixtureeditor.png"));
     QMdiArea *mdiArea = new QMdiArea(this);
@@ -98,8 +96,6 @@ App::~App()
 {
     QSettings settings;
     settings.setValue(SETTINGS_GEOMETRY, saveGeometry());
-
-    setCopyChannel(NULL);
 
     // Remove the reference to the application
     _app = NULL;
@@ -212,27 +208,6 @@ void App::closeEvent(QCloseEvent *e)
             break;
         }
     }
-}
-
-/*****************************************************************************
- * Copy channel
- *****************************************************************************/
-
-void App::setCopyChannel(QLCChannel *ch)
-{
-    if (m_copyChannel != NULL)
-        delete m_copyChannel;
-    m_copyChannel = NULL;
-
-    if (ch != NULL)
-        m_copyChannel = ch->createCopy();
-
-    emit clipboardChanged();
-}
-
-QLCChannel *App::copyChannel() const
-{
-    return m_copyChannel;
 }
 
 /*****************************************************************************

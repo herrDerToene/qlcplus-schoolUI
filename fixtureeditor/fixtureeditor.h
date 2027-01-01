@@ -19,8 +19,10 @@
 
 #ifndef QLCFIXTUREEDITOR_H
 #define QLCFIXTUREEDITOR_H
+#define KQXFFilter QStringLiteral("QLC fixtures (*.qxf)")
 
 #include <QWidget>
+#include <QSharedPointer>
 #include "ui_fixtureeditor.h"
 
 #include "qlcphysical.h"
@@ -36,6 +38,17 @@ class QLCChannel;
 /** @addtogroup fixtureeditor Fixture Editor
  * @{
  */
+
+// Shared by editor windows, independent of the standalone application's main window.
+class ChannelClipboard final : public QObject
+{
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    QSharedPointer<QLCChannel> channel;
+signals:
+    void changed();
+};
 
 class QLCFixtureEditor final : public QWidget, public Ui_FixtureEditor
 {
@@ -54,6 +67,7 @@ protected:
      * Saving
      *********************************************************************/
 public:
+    void applyPhysical();
     bool save();
     bool saveAs();
 

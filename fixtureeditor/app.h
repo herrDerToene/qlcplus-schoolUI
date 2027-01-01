@@ -34,7 +34,6 @@ class QMenu;
  */
 
 #define KAllFilter  QStringLiteral("Fixture Definitions (*.qxf *.d4)")
-#define KQXFFilter  QStringLiteral("QLC fixtures (*.qxf)")
 #define KD4Filter   QStringLiteral("Avolites fixtures (*.d4)")
 
 class App final : public QMainWindow
@@ -80,19 +79,6 @@ private:
 protected:
     void closeEvent(QCloseEvent*) override;
 
-    /*********************************************************************
-     * Copy channel
-     *********************************************************************/
-public:
-    void setCopyChannel(QLCChannel* ch);
-    QLCChannel* copyChannel() const;
-
-signals:
-    /** Signal telling that the contents of the clipboard have changed */
-    void clipboardChanged();
-
-protected:
-    QLCChannel* m_copyChannel;
     QDir m_workingDirectory;
 
     /*********************************************************************

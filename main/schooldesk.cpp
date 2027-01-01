@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "schooldesk.h"
+#include "schoolprofile.h"
 
 #include <QtWidgets>
 #include "app.h"
@@ -25,20 +26,14 @@ QString number(int n)
     return QString("%1").arg(n, 3, 10, QChar('0'));
 }
 
-// Keep previous revisions usable by other fixtures and saved workspaces.
-QLCFixtureDef *manualProfile(Doc *doc, QString name, const QStringList &labels)
+SchoolProfile::Draft manualProfile(QString model, const QStringList &labels)
 {
-    auto cache = doc->fixtureDefCache();
-    QString model = name;
-    for (int i = 2; cache->models(manualMaker).contains(model); ++i)
-        model = name + QString(" (%1)").arg(i);
-
-    auto def = new QLCFixtureDef;
+    SchoolProfile::Draft def(new QLCFixtureDef);
     def->setManufacturer(manualMaker);
     def->setModel(model);
     def->setAuthor(manualMaker);
     def->setType(QLCFixtureDef::Dimmer);
-    auto mode = new QLCFixtureMode(def);
+    auto mode = new QLCFixtureMode(def.get());
     mode->setName("Standard");
     def->addMode(mode);
     for (const QString &label : labels)
@@ -49,21 +44,6 @@ QLCFixtureDef *manualProfile(Doc *doc, QString name, const QStringList &labels)
         channel->addCapability(new QLCCapability(0, 255, label));
         def->addChannel(channel);
         mode->insertChannel(channel, mode->channels().size());
-    }
-    const auto dir = QLCFixtureDefCache::userDefinitionDirectory();
-    const QString path = dir.filePath(QUuid::createUuid().toString(QUuid::WithoutBraces) + ".qxf");
-    if (!dir.mkpath(".") || def->saveXML(path) != QFile::NoError)
-    {
-        delete def;
-        return nullptr;
-    }
-    def->setDefinitionSourceFile(path);
-    def->setLoaded(true);
-    def->setIsUser(true);
-    if (!cache->addFixtureDef(def))
-    {
-        delete def;
-        return nullptr;
     }
     return def;
 }
@@ -97,7 +77,7 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
     }
     QDialog dialog(parent);
     dialog.setWindowTitle(fx ? "Fixture bearbeiten" : "Fixture hinzufügen");
-    dialog.setMinimumWidth(440);
+    dialog.setMinimumWidth(570);
     auto form = new QFormLayout(&dialog);
     form->setSpacing(12);
     auto name = new QLineEdit(fx ? fx->name() : QString());
@@ -105,14 +85,18 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
     form->addRow("Name", name);
     auto source = new QComboBox;
     source->addItems({"Manuell", "Bibliothek"});
-    form->addRow("Profil", source);
+    auto tools = new QHBoxLayout;
+    tools->addWidget(source, 1);
+    auto importButton = new QPushButton(deskIcon("open"), "QXF importieren …");
+    tools->addWidget(importButton);
+    form->addRow("Profil", tools);
     auto pages = new QStackedWidget;
     form->addRow(pages);
     auto manual = new QWidget;
     auto layout = new QFormLayout(manual);
     auto count = new QSpinBox;
     count->setRange(1, 512);
-    layout->addRow("Dimmerkanäle", count);
+    layout->addRow("Kanalanzahl", count);
     auto names = new QPlainTextEdit;
     names->setPlaceholderText("Optional ein Name pro Zeile");
     names->setMaximumHeight(110);
@@ -126,19 +110,82 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
     auto mode = new QComboBox;
     fields->addRow("Hersteller", maker);
     fields->addRow("Modell", model);
-    fields->addRow("Modus", mode);
+
     pages->addWidget(library);
-    QObject::connect(source, &QComboBox::currentTextChanged, &dialog, [=] {
-        pages->setCurrentIndex(source->currentIndex());
-    });
+    auto summary = new QLabel;
+    summary->setTextFormat(Qt::PlainText);
+    summary->setWordWrap(true);
+    pages->addWidget(summary);
+    SchoolProfile::Draft draft;
     auto cache = doc->fixtureDefCache();
-    auto definition = [=] { return cache->fixtureDef(maker->currentText(), model->currentText()); };
-    QObject::connect(model, &QComboBox::currentTextChanged, &dialog, [=] {
-        mode->clear();
-        if (auto def = definition())
-            for (auto m : def->modes())
-                mode->addItem(QString("%1 · %2 Kanäle").arg(m->name()).arg(m->channels().size()), m->name());
+    auto definition = [&]() -> QLCFixtureDef * {
+        if (source->currentIndex() == 2)
+            return draft.get();
+        if (source->currentIndex() == 1 && model->currentIndex() >= 0)
+            return cache->fixtureDef(maker->currentText(), model->currentText());
+        return nullptr;
+    };
+    auto details = new QHBoxLayout;
+    auto edit = new QPushButton(deskIcon("edit"), "Profil bearbeiten …");
+    auto save = new QPushButton(deskIcon("save-as"), "QXF exportieren …");
+    details->addWidget(edit);
+    details->addWidget(save);
+    form->addRow(details);
+    form->addRow("Modus", mode);
+    auto preview = new QTreeWidget;
+    preview->setHeaderLabels({"Kanal", "Gruppe", "Wertebereiche"});
+    preview->setMinimumHeight(147);
+    preview->setMaximumHeight(240);
+    preview->setAlternatingRowColors(true);
+    preview->setStyleSheet("QTreeWidget::item {padding:3px;} QHeaderView::section {padding:4px;}");
+    preview->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    preview->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    preview->header()->setStretchLastSection(false);
+    form->addRow(preview);
+    QObject::connect(mode, QOverload<int>::of(&QComboBox::currentIndexChanged), &dialog, [&] {
+        preview->clear();
+        auto def = definition();
+        auto selected = def ? def->mode(mode->currentData().toString()) : nullptr;
+        if (!selected)
+            return;
+        int n = 0;
+        for (auto ch : selected->channels())
+        {
+            QString group = QLCChannel::groupToString(ch->group());
+            if (ch->colour() != QLCChannel::NoColour)
+                group += " · " + QLCChannel::colourToString(ch->colour());
+            if (ch->controlByte() == QLCChannel::LSB)
+                group += " · fein";
+            uint target = selected->channelActsOn(n);
+            if (target != QLCChannel::invalid())
+                group += QString(" → %1").arg(target+1);
+            auto row = new QTreeWidgetItem(preview, {QString("%1  %2").arg(++n).arg(ch->name()),
+                                                   group, QString::number(ch->capabilities().size())});
+            for (auto cap : ch->capabilities())
+            {
+                auto child = new QTreeWidgetItem(row, {QString("%1–%2   %3").arg(cap->min()).arg(cap->max()).arg(cap->name())});
+                child->setFirstColumnSpanned(true);
+                child->setToolTip(0, child->text(0));
+            }
+        }
     });
+    auto refresh = [&] {
+        pages->setCurrentIndex(source->currentIndex());
+        pages->setFixedHeight(pages->currentWidget()->sizeHint().height() + 6);
+        const bool quick = source->currentIndex() == 0;
+        edit->setText(quick ? "Kanäle und Modi einrichten …" : "Profil bearbeiten …");
+        save->setVisible(!quick);
+        mode->setEnabled(!quick);
+        preview->setVisible(!quick);
+        mode->clear();
+        if (quick)
+            mode->addItem("Standard · Dimmer");
+        else if (auto def = definition())
+            for (auto m : def->modes())
+                mode->addItem(QString("%1   ·   %2 DMX-Adressen").arg(m->name()).arg(m->channels().size()), m->name());
+    };
+    QObject::connect(source, &QComboBox::currentTextChanged, &dialog, refresh);
+    QObject::connect(model, &QComboBox::currentTextChanged, &dialog, refresh);
     QObject::connect(maker, &QComboBox::currentTextChanged, &dialog, [=] {
         model->clear();
         auto models = cache->models(maker->currentText());
@@ -148,15 +195,9 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
     auto makers = cache->manufacturers();
     makers.sort(Qt::CaseInsensitive);
     maker->addItems(makers);
+    refresh();
     auto old = fx ? fx->fixtureDef() : nullptr;
-    QStringList previous;
-    if (old && old->manufacturer() == manualMaker)
-    {
-        for (auto ch : fx->fixtureMode()->channels())
-            previous << ch->name();
-        names->setPlainText(previous.join("\n"));
-    }
-    else if (old && !(old->manufacturer() == KXMLFixtureGeneric && old->model() == KXMLFixtureGeneric))
+    if (old && !(old->manufacturer() == KXMLFixtureGeneric && old->model() == KXMLFixtureGeneric))
     {
         source->setCurrentIndex(1);
         maker->setCurrentIndex(maker->findText(old->manufacturer()));
@@ -190,6 +231,71 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
     error->setTextFormat(Qt::PlainText);
     error->setStyleSheet("color:#ff997e");
     form->addRow(error);
+    auto showDraft = [&](SchoolProfile::Draft profile, const QString &preferred) {
+        draft = std::move(profile);
+        summary->setText(draft->name() + " · " + QLCFixtureDef::typeToString(draft->type())
+            + "\nWird als eigenes Profil in der Bibliothek gespeichert.");
+        if (source->count() == 2)
+            source->addItem("Eigenes Profil");
+        if (source->currentIndex() == 2)
+            refresh();
+        else
+            source->setCurrentIndex(2);
+        if (mode->findData(preferred) >= 0)
+            mode->setCurrentIndex(mode->findData(preferred));
+        if (name->text().trimmed().isEmpty())
+            name->setText(draft->model());
+        error->clear();
+    };
+    auto quickProfile = [&]() -> SchoolProfile::Draft {
+        QStringList labels;
+        if (!names->toPlainText().trimmed().isEmpty())
+        {
+            labels = names->toPlainText().trimmed().split('\n');
+            for (auto &label : labels)
+                label = label.trimmed();
+            if (labels.size() != count->value() || labels.contains("") || labels.removeDuplicates())
+            {
+                error->setText("Pro Kanal genau einen eindeutigen Namen eingeben.");
+                return {};
+            }
+        }
+        else
+            for (int i = 1; i <= count->value(); ++i)
+                labels << QString("Kanal %1").arg(i);
+        return manualProfile(name->text().trimmed(), labels);
+    };
+    QObject::connect(importButton, &QPushButton::clicked, &dialog, [&] {
+        auto path = QFileDialog::getOpenFileName(&dialog, "Fixture importieren", {}, "QLC+ (*.qxf *.QXF)");
+        if (path.isEmpty())
+            return;
+        SchoolProfile::Draft loaded;
+        const auto message = SchoolProfile::load(path, loaded);
+        if (!message.isEmpty())
+            return error->setText(message);
+        showDraft(std::move(loaded), {});
+    });
+    QObject::connect(edit, &QPushButton::clicked, &dialog, [&] {
+        auto def = definition();
+        if (!def && source->currentIndex() != 0)
+            return error->setText("Bitte ein Profil wählen.");
+        auto copy = def ? SchoolProfile::Draft(new QLCFixtureDef(def)) : quickProfile();
+        if (!copy)
+            return;
+        if (auto changed = SchoolProfile::edit(&dialog, std::move(copy)))
+            showDraft(std::move(changed), mode->currentData().toString());
+    });
+    QObject::connect(save, &QPushButton::clicked, &dialog, [&] {
+        auto def = definition();
+        if (!def)
+            return;
+        QFileDialog file(&dialog, "Profil exportieren", {}, "QLC+ (*.qxf)");
+        file.setAcceptMode(QFileDialog::AcceptSave);
+        file.setDefaultSuffix("qxf");
+        file.selectFile(QFileInfo(def->model()).fileName() + ".qxf");
+        if (file.exec() == QDialog::Accepted && def->saveXML(file.selectedFiles().first()) != QFile::NoError)
+            error->setText("Profil konnte nicht exportiert werden.");
+    });
     auto buttons = new QDialogButtonBox;
     buttons->addButton("Abbrechen", QDialogButtonBox::RejectRole);
     buttons->addButton("Übernehmen", QDialogButtonBox::AcceptRole)->setObjectName("primary");
@@ -201,7 +307,7 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
         const QString title = name->text().trimmed();
         if (title.isEmpty())
             return error->setText("Bitte einen Namen eingeben.");
-        const bool fromLibrary = source->currentIndex() == 1;
+        const bool fromLibrary = source->currentIndex() != 0;
         auto def = fromLibrary ? definition() : nullptr;
         auto selected = def ? def->mode(mode->currentData().toString()) : nullptr;
         if (fromLibrary && !selected)
@@ -216,17 +322,16 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
             if (other && other != fx)
                 return error->setText(QString("DMX %1 ist durch „%2“ belegt.").arg(address->value()+i).arg(other->name()));
         }
-        if (!fromLibrary && !names->toPlainText().trimmed().isEmpty())
+        const bool named = !fromLibrary && !names->toPlainText().trimmed().isEmpty();
+        if (source->currentIndex() == 2 || named)
         {
-            auto labels = names->toPlainText().trimmed().split('\n');
-            for (auto &label : labels)
-                label = label.trimmed();
-            if (labels.size() != size || labels.contains("") || labels.removeDuplicates())
-                return error->setText("Pro Kanal genau einen eindeutigen Namen eingeben.");
-            def = labels == previous ? old : manualProfile(doc, title, labels);
+            auto quick = named ? quickProfile() : SchoolProfile::Draft();
+            if (named && !quick)
+                return;
+            def = SchoolProfile::store(cache, named ? quick : draft);
             if (!def)
                 return error->setText("Das eigene Profil konnte nicht gespeichert werden.");
-            selected = def->modes().first();
+            selected = named ? def->modes().first() : def->mode(mode->currentData().toString());
         }
         auto item = fx ? fx : new Fixture(doc);
         const bool generic = old && old->manufacturer() == KXMLFixtureGeneric && old->model() == KXMLFixtureGeneric;
@@ -412,6 +517,89 @@ void addSettings(App &app, QHBoxLayout *bar)
     });
 }
 
+// Keep only value copies on the console. Fixtures may disappear before the
+// queued rebuild runs, while the desk is still polling DMX.
+struct DmxRange
+{
+    int low, high;
+    QString name;
+    QString text() const { return QString("%1–%2  %3").arg(low).arg(high).arg(name); }
+};
+
+QPushButton *rangeMenu(QVBoxLayout *column, const QLCChannel *ch, uint address)
+{
+    auto picker = new QPushButton;
+    picker->setObjectName("range");
+    picker->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    picker->setFixedHeight(32);
+    column->addWidget(picker);
+    if (!ch || ch->capabilities().isEmpty())
+    {
+        picker->setEnabled(false);
+        picker->setText("–");
+        return picker;
+    }
+    const bool maintenance = ch->group() == QLCChannel::Maintenance;
+    auto menu = new QMenu(picker);
+    picker->setMenu(menu);
+    menu->addSection(ch->name() + " · Startwert setzen");
+    for (auto cap : ch->capabilities())
+    {
+        DmxRange range{cap->min(), cap->max(), cap->name()};
+        auto action = menu->addAction(range.text().replace("&", "&&"));
+        action->setData(QPoint(range.low, range.high));
+        action->setCheckable(true);
+        QObject::connect(action, &QAction::triggered, picker, [=] {
+            if (maintenance)
+            {
+                QPointer<QWidget> guard(picker);
+                const auto answer = QMessageBox::question(picker, "Wartungskanal",
+                    QString("DMX %1 setzen? Der Wert bleibt bis zur nächsten Änderung aktiv.\n%2")
+                    .arg(range.low).arg(range.name), QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+                if (!guard || answer != QMessageBox::Yes)
+                    return;
+            }
+            SimpleDesk::instance()->setAbsoluteChannelValue(address, range.low);
+        });
+    }
+    return picker;
+}
+
+void displayRange(QPushButton *picker, int value)
+{
+    if (!picker->menu())
+        return;
+    QString current = "–";
+    for (auto action : picker->menu()->actions())
+    {
+        if (!action->isCheckable())
+            continue;
+        auto interval = action->data().toPoint();
+        const bool active = value >= interval.x() && value <= interval.y();
+        action->setChecked(active);
+        if (active)
+            current = action->text().replace("&&", "&");
+    }
+    picker->setToolTip(current);
+    picker->setAccessibleName(current);
+    picker->setText(current.section("  ", 0, 0));
+}
+
+class StripLabel final : public QLabel
+{
+public:
+    explicit StripLabel(const QString &title) : QLabel(title), m_title(title) {}
+protected:
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QLabel::resizeEvent(event);
+        if (!m_title.isEmpty())
+            setText(fontMetrics().elidedText(m_title, Qt::ElideRight, contentsRect().width()));
+    }
+private:
+    const QString m_title;
+};
+
 QWidget *console(Doc *doc)
 {
     auto page = new QWidget;
@@ -437,10 +625,19 @@ QWidget *console(Doc *doc)
     next->setToolTip(next->accessibleName());
     bar->addStretch();
     auto reset = button(bar, "Bank freigeben", "reset");
+    auto info = new QLabel;
+    info->setObjectName("accent");
+    info->setTextFormat(Qt::PlainText);
+    info->setWordWrap(true);
+    info->setMinimumHeight(36);
+    info->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    layout->addWidget(info);
     auto strips = new QHBoxLayout;
     layout->addLayout(strips, 1);
     auto timer = new QTimer(page);
     auto rebuild = [=] {
+        info->setText("Über das Menü am Fader einen Wertebereich auswählen.");
+        info->setProperty("address", -1);
         QSignalBlocker block(universe);
         page->setEnabled(io->universesCount() > 0);
         universe->setMaximum(qMax(1, int(io->universesCount())));
@@ -464,7 +661,7 @@ QWidget *console(Doc *doc)
             auto column = new QVBoxLayout(panel);
             column->setContentsMargins(4,12,4,10);
             auto label = [=](QString text) {
-                auto l = new QLabel(text);
+                auto l = new StripLabel(text);
                 l->setTextFormat(Qt::PlainText);
                 l->setAlignment(Qt::AlignCenter);
                 l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -475,8 +672,11 @@ QWidget *console(Doc *doc)
             label(master ? "GM" : number(channel+1))->setObjectName("accent");
             auto fx = master ? nullptr : doc->fixture(doc->fixtureForAddress(addr));
             auto ch = fx ? fx->channel(fx->channelIndexForAddress(addr)) : nullptr;
-            label(master ? "Grand" : fx ? fx->name() : "–");
-            label(master ? "Master" : ch ? ch->name() : "DMX");
+            const auto title = fx ? fx->name() : QString();
+            const auto role = ch ? ch->name() : QString("DMX");
+            label(master ? "Grand" : fx ? title : "–");
+            label(master ? "Master" : role);
+            auto picker = rangeMenu(column, ch, addr);
             auto value = label("");
             value->setObjectName("level");
             auto fader = new QSlider(Qt::Vertical);
@@ -486,6 +686,14 @@ QWidget *console(Doc *doc)
             fader->setTickPosition(QSlider::TicksBothSides);
             fader->setTickInterval(51);
             column->addWidget(fader, 1, Qt::AlignHCenter);
+            auto describe = [=] {
+                info->setProperty("address", master ? -2 : int(addr));
+                auto description = master ? QString("Grand Master") :
+                    QString("DMX %1   ·   %2%3").arg(number(channel+1), title.isEmpty() ? "" : title + "   ·   ", role);
+                if (picker->menu())
+                    description += "     |     " + picker->accessibleName();
+                info->setText(description);
+            };
             auto sync = [=] {
                 if (fader->isSliderDown() || (!master && addr / 512 >= io->universesCount()))
                     return;
@@ -493,14 +701,25 @@ QWidget *console(Doc *doc)
                 QSignalBlocker block(fader);
                 fader->setValue(v);
                 value->setText(QString::number(v));
+                displayRange(picker, v);
+                if (!master && info->property("address").toInt() == int(addr))
+                    describe();
             };
             sync();
+            if (picker->menu())
+            {
+                QObject::connect(picker->menu(), &QMenu::aboutToShow, panel, describe);
+                QObject::connect(picker->menu(), &QMenu::triggered, panel, sync, Qt::QueuedConnection);
+            }
+            QObject::connect(fader, &QSlider::sliderPressed, panel, describe);
             QObject::connect(timer, &QTimer::timeout, panel, [=] {
                 if (page->isVisible())
                     sync();
             });
             QObject::connect(fader, &QSlider::valueChanged, panel, [=](int v) {
                 value->setText(QString::number(v));
+                displayRange(picker, v);
+                describe();
                 if (master)
                     io->setGrandMasterValue(v);
                 else
@@ -508,6 +727,7 @@ QWidget *console(Doc *doc)
             });
             auto zero = button(column, master ? "Full" : "0");
             QObject::connect(zero, &QPushButton::clicked, panel, [=] {
+                describe();
                 if (master)
                     io->setGrandMasterValue(255);
                 else
@@ -618,6 +838,9 @@ QWidget *fixtures(Doc *doc)
 
 void installSchoolDesk(App &app)
 {
+    auto translation = new QTranslator(&app);
+    if (translation->load(":/school/editor.qm"))
+        QCoreApplication::installTranslator(translation);
     auto original = app.takeCentralWidget();
     original->setParent(&app);
     original->hide();
@@ -690,6 +913,9 @@ void installSchoolDesk(App &app)
         QTreeWidget {alternate-background-color:#202630; border:1px solid #303844;}
         QTreeWidget::item {padding:10px;}
         QTreeWidget::item:selected {background:#24514e; color:white;}
+        #range {font-size:11px; padding:2px 12px 2px 1px; color:#88ebd9;}
+        #range::menu-indicator {right:1px; width:12px;}
+        #range:disabled {background:transparent; color:#586777; border:none;}
         #strip, #master {background:#222934; border-radius:7px;}
         #master {background:#3e3327;}
         #accent {color:#64e5ca; font-weight:bold;}
