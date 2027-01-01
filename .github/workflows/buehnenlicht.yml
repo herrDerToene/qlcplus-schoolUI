@@ -2,8 +2,11 @@ name: AppKit macOS
 on:
   push:
     branches: ['appkit/**']
-    paths: ['macos/Buehnenlicht/**', '.github/workflows/buehnenlicht.yml']
+    paths: ['macos/Buehnenlicht/**', '.github/workflows/buehnenlicht.yml', '.github/workflows/build.yml']
   workflow_dispatch:
+concurrency:
+  group: appkit-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
