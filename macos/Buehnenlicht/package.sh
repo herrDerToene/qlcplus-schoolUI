@@ -12,7 +12,7 @@ for arch in arm64 x86_64; do
 done
 lipo -create "$work/arm64" "$work/x86_64" -output "$bin"
 chmod 755 "$bin"
-lipo -verify_arch arm64 x86_64 "$bin"
+lipo "$bin" -verify_arch arm64 x86_64
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
