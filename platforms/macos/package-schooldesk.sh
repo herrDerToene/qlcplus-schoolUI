@@ -8,7 +8,7 @@ archive="$RUNNER_TEMP/SchoolDesk-Build.zip"
 test -f "$contents/Resources/Fixtures/FixturesMap.xml"
 test -f "$contents/PlugIns/libartnet.dylib"
 test -f "$contents/PlugIns/libdmxusb.dylib"
-lipo -verify_arch arm64 "$contents/MacOS/qlcplus"
+lipo "$contents/MacOS/qlcplus" -verify_arch arm64
 
 # Sign nested code first, then seal the bundle. This is an ad hoc signature.
 find "$contents" -type f -name '*.dylib' -exec codesign --force --sign - {} +

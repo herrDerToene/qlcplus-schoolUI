@@ -53,6 +53,7 @@ jobs:
           path: ${{ runner.temp }}/SchoolDesk-Build.zip
           if-no-files-found: error
   xcode:
+    if: "!contains(github.event.head_commit.message, '[package only]')"
     runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v6
