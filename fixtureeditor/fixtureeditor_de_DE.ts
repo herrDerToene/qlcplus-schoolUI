@@ -170,6 +170,17 @@
 </context>
 <context>
     <name>EditChannel</name>
+    <message><source>Value ranges</source><translation>Wertebereiche</translation></message>
+    <message><source>Click to split  ·  Drag or use arrow keys to move  ·  Right-click a divider to merge</source><translation>Klick teilt   ·   Ziehen oder Pfeiltasten verschieben   ·   Rechtsklick entfernt den Trenner</translation></message>
+    <message><source>New function</source><translation>Neue Funktion</translation></message>
+    <message><source>Remove divider</source><translation>Trenner entfernen</translation></message>
+    <message><source>Which function should cover %1–%2?</source><translation>Welche Funktion soll für %1–%2 gelten?</translation></message>
+    <message><source>Left: %1
+Right: %2</source><translation>Links  %1
+Rechts  %2</translation></message>
+    <message><source>Keep left</source><translation>Links behalten</translation></message>
+    <message><source>Keep right</source><translation>Rechts behalten</translation></message>
+
     <message>
         <source>Split range…</source>
         <translation>Bereich teilen …</translation>
@@ -788,6 +799,12 @@
 </context>
 <context>
     <name>QLCFixtureEditor</name>
+    <message><source>Mode</source><translation>Modus</translation></message>
+    <message><source>Ranges</source><translation>Bereiche</translation></message>
+    <message><source>Channel %1    /    DMX %2</source><translation>Kanal %1    /    DMX %2</translation></message>
+    <message><source>Not assigned to this mode</source><translation>Diesem Modus noch nicht zugeordnet</translation></message>
+    <message><source>Each channel needs a unique name.</source><translation>Jeder Kanal braucht einen eindeutigen Namen.</translation></message>
+
     <message>
         <location filename="fixtureeditor.cpp" line="206"/>
         <source>Close</source>

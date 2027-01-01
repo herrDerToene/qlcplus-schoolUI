@@ -13,9 +13,11 @@ Für einen Test das gleiche Universum und die passende DMX-Adresse auf der **Kon
 
 ## Fixtures einrichten
 
-1. **Fixture hinzufügen → QXF importieren …** öffnet eine Gerätedatei. Alternativ unter **Bibliothek** Hersteller und Modell auswählen. Bei mehreren Modi denselben Modus wie am Gerät einstellen.
+Links die Geräteliste nach Universum filtern oder nach Name, Modell und DMX-Adresse durchsuchen. Rechts zeigt der Inspektor die Belegung des ausgewählten Fixtures. Ein Klick auf eine Kanalzeile öffnet genau diesen Kanal im Profileditor. **Bearbeiten** oder ein Doppelklick auf das Gerät öffnet die Zuordnung.
+
+1. **Fixture hinzufügen → QXF importieren** öffnet eine Gerätedatei. Alternativ unter **Bibliothek** Hersteller und Modell auswählen. Bei mehreren Modi denselben Modus wie am Gerät einstellen.
 2. In der Vorschau einen Kanal aufklappen, um seine Wertebereiche zu prüfen. Die Nummer links ist die Kanalposition im Modus. Bei Startadresse 11 liegt der dritte Kanal auf DMX 13.
-3. Name, Universum und Startadresse festlegen. Alle Adressen müssen innerhalb eines Universums liegen und frei sein.
+3. Name, Universum und Startadresse festlegen. Alle Adressen müssen innerhalb eines Universums liegen und frei sein. **Freier Block** sucht im gewählten Universum den ersten passenden Platz für den ganzen Modus.
 4. **Übernehmen** speichert ein importiertes oder bearbeitetes Profil in der lokalen Benutzerbibliothek. Bei gleichem Hersteller und Modell erhält die Kopie einen Nummernzusatz. Die Originaldatei und bereits eingerichtete Geräte bleiben erhalten.
 5. Mit **Speichern** das QXW-Projekt sichern. Zum Übertragen auf einen zweiten Rechner auch die zugehörigen QXF-Dateien mitnehmen. **QXF exportieren …** speichert ein Profil separat.
 
@@ -23,10 +25,18 @@ Für einen Test das gleiche Universum und die passende DMX-Adresse auf der **Kon
 
 - **Manuell** wählen, die Kanalanzahl eingeben und optional pro Zeile einen eindeutigen Namen angeben. Ohne weitere Einstellungen entstehen Dimmerkanäle.
 - **Kanäle und Modi einrichten …** öffnet den Fixture-Editor. Bei bestehenden Profilen heißt die Schaltfläche **Profil bearbeiten …**. Unter **Allgemein** Hersteller, Modell und Gerätetyp eintragen. Unter **Physisch** lassen sich unter anderem Bewegungswinkel und Leistungsaufnahme festlegen.
-- Unter **Kanäle** auf den Kanal doppelklicken. Typ, Farbe, Standardwert sowie Grob- oder Feinauflösung wählen. Für eigene Funktionsbereiche die Voreinstellung **Custom** verwenden. Bei einem leeren Kanal in die erste Tabellenzeile klicken.
+- Unter **Kanäle** den Kanal links auswählen. Typ, Farbe, Standardwert sowie Grob- oder Feinauflösung wählen. Für eigene Funktionsbereiche die Voreinstellung **Custom** verwenden. Bei einem leeren Kanal in die erste Tabellenzeile klicken.
 - Einen Bereich auswählen und auf **Bereich teilen …** klicken. Der eingegebene Wert gehört bereits zum neuen Bereich. So entstehen bei Eingabe von 8 aus 0–255 die Bereiche 0–7 und 8–255. Beschreibungen, Unter- und Obergrenzen lassen sich in der Tabelle bearbeiten. Überschneidungen vor dem Bestätigen auflösen.
 - Unter **Modi** die Kanäle in DMX-Reihenfolge zuordnen. Neu angelegte Kanäle dort explizit hinzufügen. Bei Bedarf Köpfe und Kanalbeziehungen festlegen. Unter **Aliase** können dafür vorgesehene Funktionen andere Kanäle umschalten.
-- **Profil übernehmen** aktualisiert den Entwurf. Erst **Übernehmen** im Fixture-Dialog speichert die Zuordnung. Beim Verschieben oder Profilwechsel werden die bisherigen Faderwerte freigegeben.
+- **Profil übernehmen** aktualisiert den Entwurf. Erst **Übernehmen** im Inspektor speichert die Zuordnung. Beim Verschieben oder Profilwechsel werden die bisherigen Faderwerte freigegeben.
+
+### Wertebereiche grafisch bearbeiten
+
+- **Klick in den Balken** legt einen Trenner an. Die Zahl über dem Mauszeiger ist der erste Wert rechts vom Trenner. Ein Klick in eine Lücke füllt den freien Abschnitt. Bei einem leeren Kanal entstehen mit einem Klick zwei Bereiche.
+- **Ziehen** verschiebt die gemeinsame Grenze. Ein Wert bleibt auf jeder Seite erhalten. Die Pfeiltasten ändern die Grenze um je einen Wert. Esc während des Ziehens stellt die Ausgangsposition wieder her.
+- **Rechtsklick** oder **Ctrl-Klick** auf den Trenner öffnet die Auswahl, welche der beiden Funktionen nach dem Zusammenführen erhalten bleibt. Alternativ einen Trenner anklicken und die Rückschritttaste drücken.
+- Der farbige Streifen in der Tabelle ordnet jede Funktion ihrem Abschnitt zu. Namen und Grenzwerte lassen sich direkt in der Tabelle ändern. Bei Überschneidungen zuerst die Werte korrigieren. Für gleichmäßige Serien gibt es weiterhin den Zauberstab.
+- Unter **Modi** bleiben die Zuordnung der Köpfe und „Wirkt auf“ verfügbar. Änderungen im Profileditor werden erst nach **Profil übernehmen** und **Übernehmen** gespeichert.
 
 ## Konsole
 

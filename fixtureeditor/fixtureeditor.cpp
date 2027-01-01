@@ -50,6 +50,9 @@
 #endif
 
 #include "fixtureeditor.h"
+#include <QPainter>
+#include <QSignalBlocker>
+#include <QHeaderView>
 #include "editphysical.h"
 #include "editchannel.h"
 #include "editmode.h"
@@ -100,8 +103,11 @@ QLCFixtureEditor::QLCFixtureEditor(QWidget *parent, QLCFixtureDef *fixtureDef,
 
 QLCFixtureEditor::~QLCFixtureEditor()
 {
-    QSettings settings;
-    settings.setValue(SETTINGS_GEOMETRY, parentWidget()->saveGeometry());
+    if (!m_inspectorMode)
+    {
+        QSettings settings;
+        settings.setValue(SETTINGS_GEOMETRY, parentWidget()->saveGeometry());
+    }
 
     delete m_fixtureDef;
     m_fixtureDef = NULL;
@@ -516,6 +522,8 @@ void QLCFixtureEditor::slotRemoveChannel()
             if (channels.removeAll(channel))
                 EditMode::setChannels(mode, channels);
         }
+        delete m_inlineChannel;
+        m_inlineChannel = nullptr;
         m_fixtureDef->removeChannel(channel);
         delete m_channelList->currentItem();
         setModified();
@@ -528,6 +536,12 @@ void QLCFixtureEditor::slotRemoveChannel()
 
 void QLCFixtureEditor::slotEditChannel()
 {
+    if (m_inspectorMode)
+    {
+        if (m_inlineChannel)
+            m_inlineChannel->m_nameEdit->setFocus();
+        return;
+    }
     QLCChannel *real = NULL;
 
     // Initialize the dialog with the selected logical channel or
@@ -639,6 +653,7 @@ void QLCFixtureEditor::updateChannelItem(const QLCChannel *channel, QTreeWidgetI
     Q_ASSERT(channel != NULL);
     Q_ASSERT(item != NULL);
 
+    item->setToolTip(CH_COL_NAME, channel->name());
     item->setText(CH_COL_NAME, channel->name());
     item->setIcon(CH_COL_NAME, channel->getIcon());
     item->setText(CH_COL_GRP, QLCChannel::groupToString(channel->group()));
@@ -720,7 +735,9 @@ void QLCFixtureEditor::slotChannelListContextMenuRequested()
         if (ch != NULL)
             ch->setGroup(QLCChannel::stringToGroup(selectedAction->text()));
         node = m_channelList->currentItem();
-        if (node != NULL)
+        if (m_inspectorMode)
+            inspectChannel();
+        else if (node != NULL)
             node->setText(CH_COL_GRP, selectedAction->text());
         setModified();
     }
@@ -1237,4 +1254,194 @@ void QLCFixtureEditor::slotCopyPhysicalClipboard(QLCPhysical clipboard)
 void QLCFixtureEditor::slotPastePhysicalInfo()
 {
     m_phyEdit->pasteFromClipboard(m_physicalClipboard);
+}
+
+void QLCFixtureEditor::enableInspector(const QString &mode, const QString &channel, int address)
+{
+    m_address = address;
+    m_inspectorMode = new QComboBox(Channels);
+    m_inspectorMode->setAccessibleName(tr("Mode"));
+    m_inspectorMode->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_channelList->setFixedWidth(267);
+    m_channelList->setRootIsDecorated(false);
+    m_channelList->setItemsExpandable(true);
+    m_channelList->setAlternatingRowColors(false);
+    m_channelList->setHeaderLabels({tr("Channels"), tr("Ranges")});
+    m_channelList->header()->setStretchLastSection(false);
+    m_channelList->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_channelList->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    m_channelList->setIconSize(QSize(16,16));
+    line_2->hide();
+    m_expandChannelsButton->setIcon(QIcon(":/school/icons/down.svg"));
+    m_editChannelButton->hide();
+    gridLayout_2->addWidget(m_inspectorMode, 0, 0);
+    gridLayout_2->addWidget(m_channelList, 1, 0, 6, 1);
+    auto actions = new QHBoxLayout;
+    actions->setSpacing(7);
+    m_addChannelButton->setIcon(QIcon(":/school/icons/add.svg"));
+    m_removeChannelButton->setIcon(QIcon(":/school/icons/remove.svg"));
+    m_copyChannelButton->setIcon(QIcon(":/school/icons/copy.svg"));
+    m_pasteChannelButton->setIcon(QIcon(":/school/icons/paste.svg"));
+    for (auto tool : {m_addChannelButton, m_removeChannelButton, m_copyChannelButton, m_pasteChannelButton, m_expandChannelsButton})
+    {
+        tool->setIconSize(QSize(19,19));
+        actions->addWidget(tool);
+    }
+    actions->addStretch();
+    gridLayout_2->addLayout(actions, 7, 0);
+    gridLayout_2->setColumnStretch(1, 1);
+    gridLayout_2->setHorizontalSpacing(18);
+    m_tab->setCurrentWidget(Channels);
+    m_inspectorMode->addItem(mode);
+    populateInspector();
+    connect(m_channelList, &QTreeWidget::currentItemChanged, this, &QLCFixtureEditor::inspectChannel);
+    connect(m_inspectorMode, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &QLCFixtureEditor::populateInspector);
+    connect(m_tab, &QTabWidget::currentChanged, this, [this] {
+        if (m_tab->currentWidget() == Channels)
+            populateInspector();
+        else
+        {
+            refreshModeList();
+            refreshAliasList();
+            refreshAliasModes();
+            refreshAliasAllChannels();
+            refreshAliasTree();
+        }
+    });
+    auto matches = m_channelList->findItems(channel, Qt::MatchExactly);
+    if (!matches.isEmpty())
+        m_channelList->setCurrentItem(matches.first());
+    else if (!m_inlineChannel)
+        inspectChannel();
+}
+
+QString QLCFixtureEditor::selectedMode() const
+{
+    return m_inspectorMode ? m_inspectorMode->currentText() : QString();
+}
+
+void QLCFixtureEditor::updateInspectorRow(QTreeWidgetItem *item, QLCChannel *channel)
+{
+    item->setText(CH_COL_NAME, channel->name());
+    item->setToolTip(CH_COL_NAME, channel->name());
+    item->setText(CH_COL_GRP, QString::number(channel->capabilities().size()));
+    QColor color("#9babc0");
+    if (channel->group() == QLCChannel::Pan)
+        color = QColor("#b49afa");
+    else if (channel->group() == QLCChannel::Tilt)
+        color = QColor("#78baff");
+    else if (channel->group() == QLCChannel::Intensity)
+    {
+        QColor primary(QLCChannel::colourToString(channel->colour()));
+        color = primary.isValid() ? primary.lighter(145) : QColor("#ffd07a");
+    }
+    else if (channel->group() == QLCChannel::Speed)
+        color = QColor("#6ad7c0");
+    else if (channel->group() == QLCChannel::Maintenance)
+        color = QColor("#ff9589");
+    QPixmap dot(32,32);
+    dot.fill(Qt::transparent);
+    QPainter painter(&dot);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setBrush(color);
+    painter.setPen(Qt::NoPen);
+    painter.drawEllipse(7,7,18,18);
+    painter.end();
+    item->setIcon(CH_COL_NAME, QIcon(dot));
+    item->setForeground(CH_COL_GRP, QColor("#68dec2"));
+}
+
+void QLCFixtureEditor::populateInspector()
+{
+    QSignalBlocker block(m_inspectorMode);
+    QSignalBlocker listBlock(m_channelList);
+    const auto previous = selectedMode();
+    auto current = m_channelList->currentItem();
+    m_inspectorMode->clear();
+    for (auto mode : m_fixtureDef->modes())
+        m_inspectorMode->addItem(mode->name());
+    if (m_inspectorMode->findText(previous) >= 0)
+        m_inspectorMode->setCurrentText(previous);
+    auto mode = m_fixtureDef->mode(selectedMode());
+    // Order by DMX offset, keeping channels outside this mode available at the end.
+    int next = 0;
+    if (mode)
+        for (auto channel : mode->channels())
+        {
+            auto matches = m_channelList->findItems(channel->name(), Qt::MatchExactly);
+            if (matches.isEmpty())
+                continue;
+            int index = m_channelList->indexOfTopLevelItem(matches.first());
+            m_channelList->insertTopLevelItem(next++, m_channelList->takeTopLevelItem(index));
+        }
+    m_channelList->setCurrentItem(current ? current : m_channelList->topLevelItem(0));
+    for (int i = 0; i < m_channelList->topLevelItemCount(); ++i)
+    {
+        auto row = m_channelList->topLevelItem(i);
+        auto ch = static_cast<QLCChannel *>(row->data(CH_COL_NAME, PROP_PTR).value<void *>());
+        updateInspectorRow(row, ch);
+    }
+    slotChannelListSelectionChanged(m_channelList->currentItem());
+    inspectChannel();
+}
+
+void QLCFixtureEditor::inspectChannel()
+{
+    delete m_inlineChannel;
+    m_inlineChannel = nullptr;
+    auto ch = currentChannel();
+    if (!ch)
+        return;
+    auto row = m_channelList->currentItem();
+    auto mode = m_fixtureDef->mode(selectedMode());
+    const uint index = mode ? mode->channelNumber(ch) : QLCChannel::invalid();
+    auto panel = new EditChannel(Channels, ch, true);
+    m_inlineChannel = panel;
+    gridLayout_2->addWidget(panel, 0, 1, 8, 1);
+    auto title = new QLabel(panel);
+    title->setObjectName("channelTitle");
+    title->setTextFormat(Qt::PlainText);
+    panel->gridLayout_2->addWidget(title, 3, 0, 1, 2);
+    auto update = [=] {
+        updateInspectorRow(row, ch);
+        title->setText(index == QLCChannel::invalid() ? tr("Not assigned to this mode") :
+            tr("Channel %1    /    DMX %2").arg(index+1).arg(m_address+index, 3, 10, QChar('0')));
+    };
+    update();
+    connect(ch, &QLCChannel::nameChanged, panel, update);
+    connect(ch, &QLCChannel::groupChanged, panel, update);
+    connect(ch, &QLCChannel::colourChanged, panel, update);
+    connect(panel, &EditChannel::rangesChanged, panel, [=] {
+        updateChannelItem(ch, row);
+        updateInspectorRow(row, ch);
+    });
+    auto oldName = ch->name();
+    connect(panel->m_nameEdit, &QLineEdit::editingFinished, panel, [=]() mutable {
+        auto name = ch->name();
+        for (auto other : m_fixtureDef->channels())
+            if (name.trimmed().isEmpty() || (other != ch && other->name() == name))
+            {
+                ch->setName(oldName);
+                panel->m_nameEdit->setText(oldName);
+                QMessageBox::information(this, tr("Channels"), tr("Each channel needs a unique name."));
+                return;
+            }
+        if (name == oldName)
+            return;
+        for (auto channel : m_fixtureDef->channels())
+            for (auto cap : channel->capabilities())
+            {
+                auto aliases = cap->aliasList();
+                for (auto &alias : aliases)
+                {
+                    if (alias.sourceChannel == oldName)
+                        alias.sourceChannel = name;
+                    if (alias.targetChannel == oldName)
+                        alias.targetChannel = name;
+                }
+                cap->replaceAliases(aliases);
+            }
+        oldName = name;
+    });
 }

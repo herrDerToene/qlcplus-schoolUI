@@ -28,6 +28,7 @@ class QTreeWidgetItem;
 class QString;
 
 class QLCCapability;
+class RangeBar;
 
 /** @addtogroup fixtureeditor Fixture Editor
  * @{
@@ -37,11 +38,19 @@ class EditChannel final : public QDialog, public Ui_EditChannel
 {
     Q_OBJECT
 public:
-    explicit EditChannel(QWidget *parent, QLCChannel *channel = NULL);
+    explicit EditChannel(QWidget *parent, QLCChannel *channel = NULL, bool embedded = false);
     ~EditChannel();
 
 protected:
+    void done(int result) override;
     void init();
+    void insertBoundary(int value);
+    void moveBoundary(int before, int after);
+    void mergeBoundary(int value);
+    void showCapability(QLCCapability *cap);
+    void updateBar();
+    RangeBar *m_bar = nullptr;
+    bool m_embedded;
     void setupCapabilityGroup();
 
     /*********************************************************************
@@ -50,6 +59,9 @@ protected:
 public:
     /** Get the channel that was edited. */
     QLCChannel *channel();
+
+signals:
+    void rangesChanged();
 
 protected:
     QLCChannel *m_channel;

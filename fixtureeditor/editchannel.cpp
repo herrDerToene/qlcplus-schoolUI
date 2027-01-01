@@ -41,6 +41,7 @@
 
 #include "capabilitywizard.h"
 #include "editchannel.h"
+#include "rangebar.h"
 #include <QBitArray>
 #include <QInputDialog>
 #include <QPushButton>
@@ -54,14 +55,44 @@
 #define COL_MAX  1
 #define COL_NAME 2
 
-EditChannel::EditChannel(QWidget *parent, QLCChannel *channel)
-    : QDialog(parent)
+EditChannel::EditChannel(QWidget *parent, QLCChannel *channel, bool embedded)
+    : QDialog(parent), m_embedded(embedded)
 {
-    m_channel = channel ? channel->createCopy() : new QLCChannel();
+    // Embedded channels belong to the private profile draft.
+    Q_ASSERT(!embedded || channel);
+    m_channel = embedded ? channel : channel ? channel->createCopy() : new QLCChannel();
     m_currentCapability = NULL;
 
     setupUi(this);
+    if (embedded)
+    {
+        setWindowFlags(Qt::Widget);
+        buttonBox->hide();
+        m_removeCapabilityButton->setIcon(QIcon(":/school/icons/remove.svg"));
+        m_wizardButton->setIcon(QIcon(":/school/icons/wizard.svg"));
+        for (auto tool : {m_removeCapabilityButton, m_wizardButton})
+            tool->setIconSize(QSize(21,21));
+        groupBox_2->setTitle(tr("Value ranges"));
+        m_capabilityList->setMinimumHeight(130);
+        for (auto combo : {m_typeCombo,m_presetCombo,m_capPresetCombo})
+        {
+            combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+            combo->setMinimumContentsLength(8);
+        }
+        m_nameEdit->setMinimumWidth(140);
+    }
+    m_bar = new RangeBar(this);
+    gridLayout_2->addWidget(m_bar, 4, 0, 1, 2);
+    auto help = new QLabel(tr("Click to split  ·  Drag or use arrow keys to move  ·  Right-click a divider to merge"), this);
+    help->setObjectName("rangeHelp");
+    help->setWordWrap(true);
+    gridLayout_2->addWidget(help, 5, 0, 1, 2);
+    connect(m_bar, &RangeBar::splitAt, this, &EditChannel::insertBoundary);
+    connect(m_bar, &RangeBar::moveBoundary, this, &EditChannel::moveBoundary);
+    connect(m_bar, &RangeBar::mergeAt, this, &EditChannel::mergeBoundary);
     init();
+    if (embedded)
+        return;
 
     QAction *action = new QAction(this);
     action->setShortcut(QKeySequence(QKeySequence::Close));
@@ -74,8 +105,16 @@ EditChannel::EditChannel(QWidget *parent, QLCChannel *channel)
         restoreGeometry(var.toByteArray());
 }
 
+void EditChannel::done(int result)
+{
+    if (!m_embedded)
+        QDialog::done(result);
+}
+
 EditChannel::~EditChannel()
 {
+    if (m_embedded)
+        return;
     QSettings settings;
     settings.setValue(SETTINGS_GEOMETRY, saveGeometry());
 
@@ -104,7 +143,8 @@ void EditChannel::init()
             this, SLOT(slotNameChanged(const QString&)));
 
     /* Get available presets and insert them into the groups combo */
-    m_presetCombo->addItem(QIcon(":/edit.png"), "Custom");
+    auto customIcon = QIcon(m_embedded ? ":/school/icons/edit.svg" : ":/edit.png");
+    m_presetCombo->addItem(customIcon, "Custom");
     for (int i = QLCChannel::Custom + 1; i < QLCChannel::LastPreset; i++)
     {
         QLCChannel ch;
@@ -114,6 +154,7 @@ void EditChannel::init()
 
     if (m_channel->preset() != QLCChannel::Custom)
     {
+        m_wizardButton->setEnabled(false);
         m_typeCombo->setEnabled(false);
         m_msbRadio->setEnabled(false);
         m_lsbRadio->setEnabled(false);
@@ -158,7 +199,7 @@ void EditChannel::init()
 
     m_defaultValSpin->setValue(m_channel->defaultValue());
 
-    m_capPresetCombo->addItem(QIcon(":/edit.png"), "Custom");
+    m_capPresetCombo->addItem(customIcon, "Custom");
     for (int i = QLCCapability::Custom + 1; i < QLCCapability::LastPreset; i++)
     {
         QLCCapability cap;
@@ -226,12 +267,12 @@ void EditChannel::init()
 
     updateCapabilityPresetGroup(false);
 
-    m_nameEdit->setFocus();
+    if (!m_embedded)
+        m_nameEdit->setFocus();
 }
 
 void EditChannel::setupCapabilityGroup()
 {
-    m_invalidMinMax->setVisible(false);
     updateCapabilityPresetGroup(true);
 }
 
@@ -259,7 +300,10 @@ void EditChannel::slotPresetActivated(int index)
     m_channel->setPreset(QLCChannel::Preset(index));
 
     if (index == 0)
+    {
+        refreshCapabilities();
         return;
+    }
 
     if (m_nameEdit->text().isEmpty())
         m_nameEdit->setText(m_channel->name());
@@ -443,6 +487,7 @@ void EditChannel::slotCapabilityCellSelected(int currentRow, int currentColumn,
         item->setData(Qt::UserRole, QVariant::fromValue((void *)cap));
 
         m_currentCapability = cap;
+        checkOverlapping();
     }
 
     updateCapabilityPresetGroup(true);
@@ -458,34 +503,10 @@ void EditChannel::slotCapabilityCellSelected(int currentRow, int currentColumn,
 
 void EditChannel::slotRemoveCapabilityClicked()
 {
-    QTableWidgetItem *item;
-
-    int row = m_capabilityList->currentRow();
-
-    item = m_capabilityList->item(row, COL_MIN);
-    if (item != NULL)
-        delete item;
-
-    item = m_capabilityList->item(row, COL_MAX);
-    if (item != NULL)
-        delete item;
-
-    item = m_capabilityList->item(row, COL_NAME);
-    if (item != NULL)
+    if (auto cap = currentCapability())
     {
-        // This also deletes the capability
-        QLCCapability *cap = (QLCCapability *) item->data(Qt::UserRole).value<void *>();
         m_channel->removeCapability(cap);
-        delete item;
-    }
-
-    checkOverlapping();
-    m_currentCapability = currentCapability();
-    if (m_currentCapability != NULL)
-        setupCapabilityGroup();
-    else
-    {
-        updateCapabilityPresetGroup(false);
+        refreshCapabilities();
     }
 }
 
@@ -597,11 +618,14 @@ void EditChannel::slotColor2ButtonPressed()
 
 void EditChannel::slotValue1SpinChanged(double value)
 {
-    m_currentCapability->setResource(0, value);
+    if (m_currentCapability)
+        m_currentCapability->setResource(0, value);
 }
 
 void EditChannel::slotValue2SpinChanged(double value)
 {
+    if (!m_currentCapability)
+        return;
     m_currentCapability->setResource(0, m_val1Spin->value());
     m_currentCapability->setResource(1, value);
 }
@@ -618,6 +642,7 @@ void EditChannel::refreshCapabilities()
     int i = 0;
 
     m_capabilityList->clear();
+    m_capabilityList->setRowCount(m_channel->capabilities().size()+1);
     m_capabilityList->setHorizontalHeaderLabels(QStringList() << tr("Minimum value") << tr("Maximum value") << tr("Description"));
 
     QStringList goboErrors;
@@ -667,6 +692,8 @@ void EditChannel::refreshCapabilities()
 
     m_capabilityList->resizeColumnToContents(COL_MIN);
     m_capabilityList->resizeColumnToContents(COL_MAX);
+    m_capabilityList->horizontalHeader()->setMinimumSectionSize(82);
+    m_capabilityList->verticalHeader()->setDefaultSectionSize(32);
     checkOverlapping();
 }
 
@@ -694,6 +721,8 @@ QLCCapability *EditChannel::getRowCapability(int row)
 
 void EditChannel::updateCapabilityPresetGroup(bool show)
 {
+    QSignalBlocker first(m_val1Spin);
+    QSignalBlocker second(m_val2Spin);
     bool showColor1 = false;
     bool showColor2 = false;
     bool showPicture = false;
@@ -805,4 +834,121 @@ void EditChannel::checkOverlapping()
     }
     m_invalidMinMax->setVisible(overlap);
     buttonBox->button(QDialogButtonBox::Ok)->setEnabled(!overlap);
+    updateBar();
+    emit rangesChanged();
+}
+
+void EditChannel::updateBar()
+{
+    QVector<QPair<int, int>> ranges;
+    QSignalBlocker block(m_capabilityList);
+    for (int i = 0; i < m_capabilityList->rowCount(); ++i)
+    {
+        auto cap = getRowCapability(i);
+        if (!cap)
+            continue;
+        ranges.append(qMakePair(int(cap->min()), int(cap->max())));
+        QPixmap swatch(9, 18);
+        swatch.fill(RangeBar::color(ranges.size()-1));
+        m_capabilityList->item(i, COL_MIN)->setIcon(QIcon(swatch));
+    }
+    const bool custom = m_channel->preset() == QLCChannel::Custom;
+    m_removeCapabilityButton->setEnabled(custom);
+    m_bar->setRanges(ranges, custom && m_invalidMinMax->isHidden());
+}
+
+void EditChannel::showCapability(QLCCapability *cap)
+{
+    refreshCapabilities();
+    m_capabilityList->setCurrentCell(m_channel->capabilities().indexOf(cap), COL_NAME);
+    m_bar->setFocus();
+}
+
+void EditChannel::insertBoundary(int v)
+{
+    if (m_channel->capabilities().isEmpty() && v > 0)
+        m_channel->addCapability(new QLCCapability(0, 255, tr("New function")));
+    int low = 0, high = 255;
+    QLCCapability *left = nullptr;
+    for (auto cap : m_channel->capabilities())
+    {
+        if (cap->max() < v)
+            low = qMax(low, cap->max()+1);
+        else if (cap->min() > v)
+            high = qMin(high, cap->min()-1);
+        else
+        {
+            if (v == cap->min())
+                return;
+            left = cap;
+            low = v;
+            high = cap->max();
+            break;
+        }
+    }
+    if (left)
+        left->setMax(v-1);
+    auto next = new QLCCapability(low, high, tr("New function"));
+    if (!m_channel->addCapability(next))
+    {
+        if (left)
+            left->setMax(high);
+        delete next;
+        return;
+    }
+    showCapability(next);
+}
+
+void EditChannel::moveBoundary(int before, int after)
+{
+    // Do not rebuild the table while dragging. Keep presets and resources on
+    // both original capabilities and only change their two shared endpoints.
+    QSignalBlocker block(m_capabilityList);
+    for (int i = 1; i < m_capabilityList->rowCount(); ++i)
+    {
+        auto left = getRowCapability(i-1);
+        auto right = getRowCapability(i);
+        if (!left || !right || right->min() != before || left->max()+1 != before)
+            continue;
+        if (after <= left->min() || after > right->max())
+            return;
+        left->setMax(after-1);
+        right->setMin(after);
+        m_capabilityList->item(i-1, COL_MAX)->setText(QString::number(after-1));
+        m_capabilityList->item(i, COL_MIN)->setText(QString::number(after));
+        updateBar();
+        emit rangesChanged();
+        return;
+    }
+}
+
+void EditChannel::mergeBoundary(int value)
+{
+    QLCCapability *left = nullptr, *right = nullptr;
+    for (auto cap : m_channel->capabilities())
+    {
+        if (cap->max()+1 == value)
+            left = cap;
+        if (cap->min() == value)
+            right = cap;
+    }
+    if (!left || !right)
+        return;
+    QMessageBox box(QMessageBox::Question, tr("Remove divider"),
+        tr("Which function should cover %1–%2?").arg(left->min()).arg(right->max()),
+        QMessageBox::Cancel, this);
+    box.setTextFormat(Qt::PlainText);
+    box.setInformativeText(tr("Left: %1\nRight: %2").arg(left->name(), right->name()));
+    auto keepLeft = box.addButton(tr("Keep left"), QMessageBox::AcceptRole);
+    auto keepRight = box.addButton(tr("Keep right"), QMessageBox::AcceptRole);
+    box.setDefaultButton(QMessageBox::Cancel);
+    box.exec();
+    if (box.clickedButton() != keepLeft && box.clickedButton() != keepRight)
+        return;
+    const bool first = box.clickedButton() == keepLeft;
+    auto keep = first ? left : right;
+    keep->setMin(left->min());
+    keep->setMax(right->max());
+    m_channel->removeCapability(first ? right : left);
+    showCapability(keep);
 }

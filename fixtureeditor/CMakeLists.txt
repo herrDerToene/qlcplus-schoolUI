@@ -27,6 +27,7 @@ add_executable(${module_name} WIN32
     app.cpp app.h
     capabilitywizard.cpp capabilitywizard.h capabilitywizard.ui
     editchannel.cpp editchannel.h editchannel.ui
+    rangebar.cpp rangebar.h
     edithead.cpp edithead.h edithead.ui
     editmode.cpp editmode.h editmode.ui
     editphysical.cpp editphysical.h editphysical.ui
@@ -635,3 +636,13 @@ install(TARGETS ${module_name}
     DESTINATION ${INSTALLROOT}/${BINDIR}
 )
 
+
+# Optional widget regression test, without adding work to release builds.
+add_executable(rangebar_test EXCLUDE_FROM_ALL
+    rangebar_test.cpp rangebar.cpp rangebar.h
+    editchannel.cpp editchannel.h editchannel.ui
+    capabilitywizard.cpp capabilitywizard.h capabilitywizard.ui
+)
+target_include_directories(rangebar_test PRIVATE ../engine/src ../plugins/interfaces)
+target_link_libraries(rangebar_test PRIVATE Qt${QT_MAJOR_VERSION}::Widgets
+    Qt${QT_MAJOR_VERSION}::Test qlcplusengine)

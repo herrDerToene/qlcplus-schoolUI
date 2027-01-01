@@ -4,6 +4,7 @@ add_executable(${module_name} WIN32
     main.cpp
     schooldesk.cpp
     schoolprofile.cpp
+    ../fixtureeditor/rangebar.cpp ../fixtureeditor/rangebar.h
     schoolicons.qrc
 )
 

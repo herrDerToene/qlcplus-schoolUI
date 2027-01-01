@@ -33,6 +33,7 @@ class QString;
 class QLCFixtureMode;
 class QLCFixtureDef;
 class EditPhysical;
+class EditChannel;
 class QLCChannel;
 
 /** @addtogroup fixtureeditor Fixture Editor
@@ -68,6 +69,8 @@ protected:
      *********************************************************************/
 public:
     void applyPhysical();
+    void enableInspector(const QString &mode, const QString &channel, int address);
+    QString selectedMode() const;
     bool save();
     bool saveAs();
 
@@ -159,6 +162,12 @@ public slots:
     void slotPastePhysicalInfo();
 
 private:
+    void populateInspector();
+    void inspectChannel();
+    void updateInspectorRow(QTreeWidgetItem *item, QLCChannel *channel);
+    QComboBox *m_inspectorMode = nullptr;
+    EditChannel *m_inlineChannel = nullptr;
+    int m_address = 1;
     EditPhysical *m_phyEdit;
     QLCPhysical m_physicalClipboard;
 };

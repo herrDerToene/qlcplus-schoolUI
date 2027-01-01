@@ -134,31 +134,62 @@ QString load(const QString &path, Draft &result)
     return error;
 }
 
-Draft edit(QWidget *parent, Draft draft)
+Draft edit(QWidget *parent, Draft draft, QString &mode, const QString &channel, int address)
 {
     QDialog dialog(parent);
     auto layout = new QVBoxLayout(&dialog);
     auto def = draft.release(); // QLCFixtureEditor owns its working copy
     auto editor = new QLCFixtureEditor(&dialog, def, "Fixture-Profil");
-    layout->addWidget(editor);
-    dialog.resize(870, 630);
-    dialog.setStyleSheet("QTabBar::tab {min-width:65px;} QTreeWidget::item {padding:4px;}"
-                         "QToolButton {background:#35404e; border-radius:4px; padding:3px;}"
-                         "QToolButton:hover {background:#24514e;} QHeaderView::section {padding:5px;}"
-                         "QComboBox, QSpinBox, QLineEdit {padding:4px 8px;}");
-    if (!def->channels().isEmpty())
-    {
-        editor->m_tab->setCurrentIndex(2);
-        editor->m_channelList->expandAll();
-    }
-    auto hint = new QLabel("Kanäle per Doppelklick bearbeiten. Unter „Modi“ die DMX-Reihenfolge festlegen.");
+    dialog.setObjectName("profileEditor");
+    dialog.setStyleSheet(R"(
+        QDialog#profileEditor {background:#141a1f;}
+        QDialog#profileEditor QLabel {background:transparent;}
+        QDialog#profileEditor QTreeWidget {background:#192128;}
+        QTabBar::tab {min-width:72px; padding:9px 16px; border:none; background:#1b2228;}
+        QTabBar::tab:selected {border-bottom:2px solid #61e0bf; color:#61e0bf;}
+        QTreeWidget::item {padding:7px 4px; border:0;}
+        QTreeWidget::item:selected {background:#19423b;}
+        QTableWidget {gridline-color:#303c47; background:#192128; border:1px solid #33414d;}
+        QTableWidget::item {padding:3px;}
+        QTableWidget::item:selected {background:#204840; color:white;}
+        QTableWidget QLineEdit {padding:0 3px;}
+        QToolButton {background:#2c3742; border-radius:5px; padding:5px;}
+        QToolButton:hover {background:#24514e;}
+        QHeaderView::section {padding:6px; background:#232d36;}
+        QComboBox, QSpinBox, QLineEdit {padding:5px 9px;}
+        QGroupBox {border:1px solid #32414b; margin-top:12px; padding-top:9px; border-radius:7px;}
+        QGroupBox::title {subcontrol-origin:margin; left:12px; color:#c8d6dd;}
+        #rangeHelp {color:#b4c6ce; font-size:12px;}
+        #channelTitle {color:#65dfbf; font-weight:bold; padding-top:6px;}
+        #profileTitle {font-size:21px; font-weight:bold;}
+    )");
+    auto heading = new QLabel(def->model().isEmpty() ? "Neues Profil" : def->name());
+    heading->setObjectName("profileTitle");
+    heading->setTextFormat(Qt::PlainText);
+    layout->addWidget(heading);
+    auto scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    auto content = new QWidget;
+    auto inner = new QVBoxLayout(content);
+    inner->setContentsMargins(0,0,0,0);
+    inner->addWidget(editor);
+    scroll->setWidget(content);
+    layout->addWidget(scroll, 1);
+    editor->enableInspector(mode, channel, address);
+    dialog.resize(1160, 800);
+    if (auto screen = parent->window()->windowHandle() ? parent->window()->windowHandle()->screen() : QGuiApplication::primaryScreen())
+        dialog.resize(dialog.size().boundedTo(screen->availableGeometry().size() - QSize(36,68)));
+    auto hint = new QLabel("Neue Kanäle unter „Modi“ zuordnen. Die Originaldatei bleibt unverändert.");
     hint->setWordWrap(true);
     hint->setTextFormat(Qt::PlainText);
-    layout->addWidget(hint);
+    auto actions = new QHBoxLayout;
+    actions->addWidget(hint,1);
     auto buttons = new QDialogButtonBox;
     buttons->addButton("Abbrechen", QDialogButtonBox::RejectRole);
     buttons->addButton("Profil übernehmen", QDialogButtonBox::AcceptRole)->setObjectName("primary");
-    layout->addWidget(buttons);
+    actions->addWidget(buttons);
+    layout->addLayout(actions);
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         editor->applyPhysical();
@@ -173,6 +204,7 @@ Draft edit(QWidget *parent, Draft draft)
     });
     if (dialog.exec() != QDialog::Accepted)
         return {};
+    mode = editor->selectedMode();
     return Draft(new QLCFixtureDef(def));
 }
 

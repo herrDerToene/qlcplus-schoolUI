@@ -61,35 +61,44 @@ void releaseChannels(Fixture *fx)
         releaseChannel(fx->channelAddress(i));
 }
 
-void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
+QWidget *patchForm(QWidget *parent, Doc *doc, Fixture *fx, int initialUniverse,
+                   const QString &initialChannel, std::function<void(uint)> finish)
 {
-    if (!doc->inputOutputMap()->universesCount())
-    {
-        QMessageBox::information(parent, "Kein Universum",
-            "Bitte unter Einstellungen → Ein- und Ausgänge ein Universum hinzufügen.");
-        return;
-    }
-    if (fx && fx->lastUniverse() != fx->universe())
-    {
-        QMessageBox::information(parent, "Mehrere Universen",
-            "Universumsübergreifende Fixtures bitte in der vollständigen QLC+-Ansicht bearbeiten.");
-        return;
-    }
-    QDialog dialog(parent);
-    dialog.setWindowTitle(fx ? "Fixture bearbeiten" : "Fixture hinzufügen");
-    dialog.setMinimumWidth(570);
-    auto form = new QFormLayout(&dialog);
-    form->setSpacing(12);
+    auto panel = new QWidget(parent);
+    panel->setObjectName("patchPanel");
+    auto stack = new QVBoxLayout(panel);
+    stack->setContentsMargins(0,0,0,0);
+    stack->setSpacing(0);
+    auto area = new QScrollArea;
+    area->setFrameShape(QFrame::NoFrame);
+    area->setWidgetResizable(true);
+    stack->addWidget(area,1);
+    auto dialog = new QWidget;
+    area->setWidget(dialog);
+    dialog->setObjectName("patchForm");
+    auto form = new QFormLayout(dialog);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setSpacing(8);
+    form->setContentsMargins(14,12,14,6);
+    auto heading = new QLabel(fx ? "Fixture bearbeiten" : "Fixture hinzufügen");
+    heading->setObjectName("sectionTitle");
+    form->addRow(heading);
     auto name = new QLineEdit(fx ? fx->name() : QString());
+    name->setObjectName("fixtureName");
     name->setPlaceholderText("z. B. Front links");
-    form->addRow("Name", name);
-    auto source = new QComboBox;
-    source->addItems({"Manuell", "Bibliothek"});
+    auto source = new QTabBar;
+    source->setObjectName("profileSource");
+    source->setExpanding(true);
+    source->setElideMode(Qt::ElideRight);
+    source->setDrawBase(false);
+    source->addTab("Manuell");
+    source->addTab("Bibliothek");
+    source->setCurrentIndex(1);
     auto tools = new QHBoxLayout;
     tools->addWidget(source, 1);
-    auto importButton = new QPushButton(deskIcon("open"), "QXF importieren …");
+    auto importButton = new QPushButton(deskIcon("open"), "QXF importieren");
     tools->addWidget(importButton);
-    form->addRow("Profil", tools);
+    form->addRow(tools);
     auto pages = new QStackedWidget;
     form->addRow(pages);
     auto manual = new QWidget;
@@ -105,9 +114,22 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
 
     auto library = new QWidget;
     auto fields = new QFormLayout(library);
+    fields->setContentsMargins(0,0,0,0);
+    fields->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    layout->setContentsMargins(0,0,0,0);
+    layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     auto maker = new QComboBox;
     auto model = new QComboBox;
     auto mode = new QComboBox;
+    for (auto combo : {maker, model, mode})
+    {
+        combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        combo->setMinimumContentsLength(8);
+    }
+    auto search = new QLineEdit;
+    search->setPlaceholderText("Hersteller oder Modell suchen");
+    search->setClearButtonEnabled(true);
+    fields->addRow(search);
     fields->addRow("Hersteller", maker);
     fields->addRow("Modell", model);
 
@@ -116,11 +138,12 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
     summary->setTextFormat(Qt::PlainText);
     summary->setWordWrap(true);
     pages->addWidget(summary);
-    SchoolProfile::Draft draft;
+    // The form is non-modal. Keep its working copy alive only as long as its connections.
+    auto draft = std::make_shared<SchoolProfile::Draft>();
     auto cache = doc->fixtureDefCache();
-    auto definition = [&]() -> QLCFixtureDef * {
+    auto definition = [=]() -> QLCFixtureDef * {
         if (source->currentIndex() == 2)
-            return draft.get();
+            return draft->get();
         if (source->currentIndex() == 1 && model->currentIndex() >= 0)
             return cache->fixtureDef(maker->currentText(), model->currentText());
         return nullptr;
@@ -130,19 +153,23 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
     auto save = new QPushButton(deskIcon("save-as"), "QXF exportieren …");
     details->addWidget(edit);
     details->addWidget(save);
-    form->addRow(details);
     form->addRow("Modus", mode);
-    auto preview = new QTreeWidget;
-    preview->setHeaderLabels({"Kanal", "Gruppe", "Wertebereiche"});
-    preview->setMinimumHeight(147);
-    preview->setMaximumHeight(240);
+    form->addRow(details);
+    form->addRow("Name", name);
+    auto preview = new QTreeWidget(dialog);
+    preview->setExpandsOnDoubleClick(false);
+    preview->setHeaderLabels({"Kanal", "Gruppe", "Bereiche"});
+    preview->setMinimumHeight(98);
+    preview->setMaximumHeight(210);
+    preview->setObjectName("channelPreview");
     preview->setAlternatingRowColors(true);
-    preview->setStyleSheet("QTreeWidget::item {padding:3px;} QHeaderView::section {padding:4px;}");
+    preview->setStyleSheet("QTreeWidget::item {padding:4px 2px;} QHeaderView::section {padding:5px;}");
     preview->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     preview->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     preview->header()->setStretchLastSection(false);
-    form->addRow(preview);
-    QObject::connect(mode, QOverload<int>::of(&QComboBox::currentIndexChanged), &dialog, [&] {
+    preview->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+
+    QObject::connect(mode, QOverload<int>::of(&QComboBox::currentIndexChanged), dialog, [=] {
         preview->clear();
         auto def = definition();
         auto selected = def ? def->mode(mode->currentData().toString()) : nullptr;
@@ -161,6 +188,7 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
                 group += QString(" → %1").arg(target+1);
             auto row = new QTreeWidgetItem(preview, {QString("%1  %2").arg(++n).arg(ch->name()),
                                                    group, QString::number(ch->capabilities().size())});
+            row->setData(0, Qt::UserRole, ch->name());
             for (auto cap : ch->capabilities())
             {
                 auto child = new QTreeWidgetItem(row, {QString("%1–%2   %3").arg(cap->min()).arg(cap->max()).arg(cap->name())});
@@ -169,7 +197,7 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
             }
         }
     });
-    auto refresh = [&] {
+    auto refresh = [=] {
         pages->setCurrentIndex(source->currentIndex());
         pages->setFixedHeight(pages->currentWidget()->sizeHint().height() + 6);
         const bool quick = source->currentIndex() == 0;
@@ -184,9 +212,9 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
             for (auto m : def->modes())
                 mode->addItem(QString("%1   ·   %2 DMX-Adressen").arg(m->name()).arg(m->channels().size()), m->name());
     };
-    QObject::connect(source, &QComboBox::currentTextChanged, &dialog, refresh);
-    QObject::connect(model, &QComboBox::currentTextChanged, &dialog, refresh);
-    QObject::connect(maker, &QComboBox::currentTextChanged, &dialog, [=] {
+    QObject::connect(source, &QTabBar::currentChanged, dialog, refresh);
+    QObject::connect(model, &QComboBox::currentTextChanged, dialog, refresh);
+    QObject::connect(maker, &QComboBox::currentTextChanged, dialog, [=] {
         model->clear();
         auto models = cache->models(maker->currentText());
         models.sort(Qt::CaseInsensitive);
@@ -195,6 +223,26 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
     auto makers = cache->manufacturers();
     makers.sort(Qt::CaseInsensitive);
     maker->addItems(makers);
+    auto results = new QStandardItemModel(search);
+    const auto catalog = cache->fixtureCache();
+    for (const auto &manufacturer : makers)
+        for (const auto &product : catalog.value(manufacturer).keys())
+        {
+            auto result = new QStandardItem(manufacturer + "   ·   " + product);
+            result->setData(manufacturer, Qt::UserRole);
+            result->setData(product, Qt::UserRole+1);
+            results->appendRow(result);
+        }
+    auto complete = new QCompleter(results, search);
+    complete->setCaseSensitivity(Qt::CaseInsensitive);
+    complete->setFilterMode(Qt::MatchContains);
+    search->setCompleter(complete);
+    QObject::connect(complete, QOverload<const QModelIndex &>::of(&QCompleter::activated), dialog,
+        [=](const QModelIndex &index) {
+            maker->setCurrentText(index.data(Qt::UserRole).toString());
+            model->setCurrentText(index.data(Qt::UserRole+1).toString());
+            search->clear();
+        });
     refresh();
     auto old = fx ? fx->fixtureDef() : nullptr;
     if (old && !(old->manufacturer() == KXMLFixtureGeneric && old->model() == KXMLFixtureGeneric))
@@ -215,28 +263,107 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
         address->setValue(fx->address() + 1);
     }
     else
+        universe->setValue(initialUniverse);
+    if (fx && (!old || (old->manufacturer() == KXMLFixtureGeneric && old->model() == KXMLFixtureGeneric)))
+        source->setCurrentIndex(0);
+    auto patch = new QHBoxLayout;
+    auto last = new QLabel;
+    last->setObjectName("accent");
+    address->setObjectName("startAddress");
+    universe->setObjectName("patchUniverse");
+    for (auto pair : {qMakePair(QString("Universum"), static_cast<QWidget *>(universe)),
+                      qMakePair(QString("Startadresse"), static_cast<QWidget *>(address)),
+                      qMakePair(QString("Endadresse"), static_cast<QWidget *>(last))})
     {
-        for (uint i = 0; i < doc->inputOutputMap()->universesCount() * 512; ++i)
-            if (doc->fixtureForAddress(i) == Fixture::invalidId())
-            {
-                universe->setValue(i / 512 + 1);
-                address->setValue(i % 512 + 1);
-                break;
-            }
+        auto col = new QVBoxLayout;
+        col->addWidget(new QLabel(pair.first));
+        col->addWidget(pair.second);
+        patch->addLayout(col, 1);
     }
-    form->addRow("Universum", universe);
-    form->addRow("DMX-Startadresse", address);
+    form->addRow(patch);
+    auto status = new QLabel;
+    status->setTextFormat(Qt::PlainText);
+    status->setWordWrap(true);
+    auto freeBlock = new QPushButton(deskIcon("patch"), "Freier Block");
+    freeBlock->setToolTip("Ersten freien Bereich in diesem Universum suchen");
+    auto feedback = new QHBoxLayout;
+    feedback->addWidget(status, 1);
+    feedback->addWidget(freeBlock);
+    form->addRow(feedback);
+    form->addRow(preview);
+    auto footprint = [=] {
+        if (source->currentIndex() == 0)
+            return count->value();
+        auto def = definition();
+        auto m = def ? def->mode(mode->currentData().toString()) : nullptr;
+        return m ? int(m->channels().size()) : 0;
+    };
+    auto occupant = [=](int offset) -> Fixture * {
+        auto other = doc->fixture(doc->fixtureForAddress((universe->value()-1)*512+offset));
+        return other == fx ? nullptr : other;
+    };
+    auto update = [=] {
+        int size = footprint();
+        int start = address->value(), end = start+size-1;
+        last->setText(size ? number(end) : "–");
+        QString conflict;
+        if (!size)
+            conflict = "Kein gültiger Modus";
+        else if (end > 512)
+            conflict = "Über Adresse 512 hinaus";
+        else
+            for (int i = start-1; i < end; ++i)
+                if (auto other = occupant(i))
+                {
+                    conflict = QString("DMX %1 belegt · %2").arg(number(i+1),other->name());
+                    break;
+                }
+        status->setStyleSheet(conflict.isEmpty() ? "color:#68dfc2" : "color:#ff997e");
+        status->setText(conflict.isEmpty() ? "DMX " + number(start) + "–" + number(end) + " frei" : conflict);
+    };
+    auto findFree = [=] {
+        int size = footprint(), free = 0;
+        for (int i = 0; i < 512 && size > 0; ++i)
+        {
+            free = occupant(i) ? 0 : free+1;
+            if (free == size)
+            {
+                address->setValue(i+2-size);
+                update();
+                return;
+            }
+        }
+        status->setStyleSheet("color:#ff997e");
+        status->setText("Kein passender Block frei");
+    };
+    QObject::connect(freeBlock, &QPushButton::clicked, dialog, findFree);
+    for (auto spin : {address, universe, count})
+        QObject::connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), dialog, update);
+    QObject::connect(mode, QOverload<int>::of(&QComboBox::currentIndexChanged), dialog, update);
+    QObject::connect(doc, &Doc::fixtureAdded, dialog, update);
+    QObject::connect(doc, &Doc::fixtureChanged, dialog, update);
+    if (!fx)
+        findFree();
+    update();
     auto error = new QLabel;
     error->setWordWrap(true);
     error->setTextFormat(Qt::PlainText);
     error->setStyleSheet("color:#ff997e");
     form->addRow(error);
-    auto showDraft = [&](SchoolProfile::Draft profile, const QString &preferred) {
-        draft = std::move(profile);
-        summary->setText(draft->name() + " · " + QLCFixtureDef::typeToString(draft->type())
+    error->hide();
+    auto fail = [=](const QString &message) {
+        error->setText(message);
+        error->show();
+    };
+    for (auto spin : {address, universe, count})
+        QObject::connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), error, &QLabel::hide);
+    QObject::connect(mode, QOverload<int>::of(&QComboBox::currentIndexChanged), error, &QLabel::hide);
+    auto showDraft = [=](SchoolProfile::Draft profile, const QString &preferred) {
+        *draft = std::move(profile);
+        summary->setText((*draft)->name() + " · " + QLCFixtureDef::typeToString((*draft)->type())
             + "\nWird als eigenes Profil in der Bibliothek gespeichert.");
         if (source->count() == 2)
-            source->addItem("Eigenes Profil");
+            source->addTab("Entwurf");
         if (source->currentIndex() == 2)
             refresh();
         else
@@ -244,10 +371,10 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
         if (mode->findData(preferred) >= 0)
             mode->setCurrentIndex(mode->findData(preferred));
         if (name->text().trimmed().isEmpty())
-            name->setText(draft->model());
-        error->clear();
+            name->setText((*draft)->model());
+        error->hide();
     };
-    auto quickProfile = [&]() -> SchoolProfile::Draft {
+    auto quickProfile = [=]() -> SchoolProfile::Draft {
         QStringList labels;
         if (!names->toPlainText().trimmed().isEmpty())
         {
@@ -256,7 +383,7 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
                 label = label.trimmed();
             if (labels.size() != count->value() || labels.contains("") || labels.removeDuplicates())
             {
-                error->setText("Pro Kanal genau einen eindeutigen Namen eingeben.");
+                fail("Pro Kanal genau einen eindeutigen Namen eingeben.");
                 return {};
             }
         }
@@ -265,62 +392,79 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
                 labels << QString("Kanal %1").arg(i);
         return manualProfile(name->text().trimmed(), labels);
     };
-    QObject::connect(importButton, &QPushButton::clicked, &dialog, [&] {
-        auto path = QFileDialog::getOpenFileName(&dialog, "Fixture importieren", {}, "QLC+ (*.qxf *.QXF)");
+    QObject::connect(importButton, &QPushButton::clicked, dialog, [=] {
+        auto path = QFileDialog::getOpenFileName(dialog, "Fixture importieren", {}, "QLC+ (*.qxf *.QXF)");
         if (path.isEmpty())
             return;
         SchoolProfile::Draft loaded;
         const auto message = SchoolProfile::load(path, loaded);
         if (!message.isEmpty())
-            return error->setText(message);
+            return fail(message);
         showDraft(std::move(loaded), {});
     });
-    QObject::connect(edit, &QPushButton::clicked, &dialog, [&] {
+    auto editProfile = [=](const QString &channel) {
         auto def = definition();
         if (!def && source->currentIndex() != 0)
-            return error->setText("Bitte ein Profil wählen.");
+            return fail("Bitte ein Profil wählen.");
         auto copy = def ? SchoolProfile::Draft(new QLCFixtureDef(def)) : quickProfile();
         if (!copy)
             return;
-        if (auto changed = SchoolProfile::edit(&dialog, std::move(copy)))
-            showDraft(std::move(changed), mode->currentData().toString());
+        auto preferred = mode->currentData().toString();
+        QPointer<QWidget> guard(dialog);
+        auto changed = SchoolProfile::edit(dialog, std::move(copy), preferred, channel, address->value());
+        if (guard && changed)
+            showDraft(std::move(changed), preferred);
+    };
+    QObject::connect(edit, &QPushButton::clicked, dialog, [=]{ editProfile({}); });
+    QObject::connect(preview, &QTreeWidget::itemDoubleClicked, dialog, [=](QTreeWidgetItem *row) {
+        if (row->parent())
+            row = row->parent();
+        editProfile(row->data(0, Qt::UserRole).toString());
     });
-    QObject::connect(save, &QPushButton::clicked, &dialog, [&] {
+    QObject::connect(save, &QPushButton::clicked, dialog, [=] {
         auto def = definition();
         if (!def)
             return;
-        QFileDialog file(&dialog, "Profil exportieren", {}, "QLC+ (*.qxf)");
+        QFileDialog file(dialog, "Profil exportieren", {}, "QLC+ (*.qxf)");
         file.setAcceptMode(QFileDialog::AcceptSave);
         file.setDefaultSuffix("qxf");
         file.selectFile(QFileInfo(def->model()).fileName() + ".qxf");
         if (file.exec() == QDialog::Accepted && def->saveXML(file.selectedFiles().first()) != QFile::NoError)
-            error->setText("Profil konnte nicht exportiert werden.");
+            fail("Profil konnte nicht exportiert werden.");
     });
     auto buttons = new QDialogButtonBox;
     buttons->addButton("Abbrechen", QDialogButtonBox::RejectRole);
     buttons->addButton("Übernehmen", QDialogButtonBox::AcceptRole)->setObjectName("primary");
-    form->addRow(buttons);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    QObject::connect(doc, &Doc::fixtureRemoved, &dialog, &QDialog::reject);
-    QObject::connect(doc, &Doc::modeChanged, &dialog, &QDialog::reject);
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+    auto actions = new QHBoxLayout;
+    actions->setContentsMargins(12,9,12,12);
+    actions->addWidget(buttons);
+    stack->addLayout(actions);
+    auto cancel = [=] { finish(Fixture::invalidId()); };
+    QObject::connect(buttons, &QDialogButtonBox::rejected, dialog, cancel);
+    QObject::connect(doc, &Doc::fixtureRemoved, dialog, cancel);
+    QObject::connect(doc, &Doc::modeChanged, dialog, cancel);
+    QObject::connect(doc->inputOutputMap(), &InputOutputMap::universeRemoved, dialog, cancel);
+    QObject::connect(doc->inputOutputMap(), &InputOutputMap::universeAdded, dialog, cancel);
+    QObject::connect(buttons, &QDialogButtonBox::accepted, dialog, [=] {
+        if (doc->mode() != Doc::Design)
+            return;
         const QString title = name->text().trimmed();
         if (title.isEmpty())
-            return error->setText("Bitte einen Namen eingeben.");
+            return fail("Bitte einen Namen eingeben.");
         const bool fromLibrary = source->currentIndex() != 0;
         auto def = fromLibrary ? definition() : nullptr;
         auto selected = def ? def->mode(mode->currentData().toString()) : nullptr;
         if (fromLibrary && !selected)
-            return error->setText("Bitte ein Modell mit gültigem Modus auswählen.");
+            return fail("Bitte ein Modell mit gültigem Modus auswählen.");
         const int size = selected ? selected->channels().size() : count->value();
         if (!size || address->value() + size - 1 > 512)
-            return error->setText("Das Fixture muss in ein Universum passen (1–512).");
+            return fail("Das Fixture muss in ein Universum passen (1–512).");
         const uint start = (universe->value() - 1) * 512 + address->value() - 1;
         for (int i = 0; i < size; ++i)
         {
             auto other = doc->fixture(doc->fixtureForAddress(start + i));
             if (other && other != fx)
-                return error->setText(QString("DMX %1 ist durch „%2“ belegt.").arg(address->value()+i).arg(other->name()));
+                return fail(QString("DMX %1 ist durch „%2“ belegt.").arg(address->value()+i).arg(other->name()));
         }
         const bool named = !fromLibrary && !names->toPlainText().trimmed().isEmpty();
         if (source->currentIndex() == 2 || named)
@@ -328,9 +472,9 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
             auto quick = named ? quickProfile() : SchoolProfile::Draft();
             if (named && !quick)
                 return;
-            def = SchoolProfile::store(cache, named ? quick : draft);
+            def = SchoolProfile::store(cache, named ? quick : *draft);
             if (!def)
-                return error->setText("Das eigene Profil konnte nicht gespeichert werden.");
+                return fail("Das eigene Profil konnte nicht gespeichert werden.");
             selected = named ? def->modes().first() : def->mode(mode->currentData().toString());
         }
         auto item = fx ? fx : new Fixture(doc);
@@ -357,13 +501,15 @@ void editFixture(QWidget *parent, Doc *doc, Fixture *fx)
         if (!fx && !doc->addFixture(item))
         {
             delete item;
-            return error->setText("Fixture konnte nicht angelegt werden.");
+            return fail("Fixture konnte nicht angelegt werden.");
         }
         if (fx && changed)
             doc->updateFixtureChannelCapabilities(item->id(), item->forcedHTPChannels(), item->forcedLTPChannels());
-        dialog.accept();
+        finish(item->id());
     });
-    dialog.exec();
+    if (!initialChannel.isNull())
+        QTimer::singleShot(0, dialog, [=] { editProfile(initialChannel); });
+    return panel;
 }
 
 QPushButton *button(QBoxLayout *row, const QString &text, const QString &icon = {})
@@ -759,55 +905,277 @@ QWidget *console(Doc *doc)
     return page;
 }
 
+class FixtureRows final : public QStyledItemDelegate
+{
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    QSize sizeHint(const QStyleOptionViewItem &opt, const QModelIndex &idx) const override
+    {
+        return QSize(QStyledItemDelegate::sizeHint(opt,idx).width(), 59);
+    }
+    void paint(QPainter *p, const QStyleOptionViewItem &opt, const QModelIndex &idx) const override
+    {
+        p->save();
+        auto r = opt.rect;
+        const bool selected = opt.state & QStyle::State_Selected;
+        p->fillRect(r, QColor(selected ? "#193b35" : opt.state & QStyle::State_MouseOver ? "#263239" : "#1a2126"));
+        p->setPen(QColor("#303940"));
+        p->drawLine(r.bottomLeft(),r.bottomRight());
+        auto draw = [&](QRect area, QString value, bool bold, QColor color, int size) {
+            QFont f = opt.font;
+            f.setPixelSize(size);
+            f.setBold(bold);
+            p->setFont(f);
+            p->setPen(color);
+            p->drawText(area, Qt::AlignVCenter|Qt::AlignLeft, p->fontMetrics().elidedText(value,Qt::ElideRight,area.width()));
+        };
+        if (idx.column() == 0)
+        {
+            if (selected)
+                p->fillRect(r.left(),r.top(),3,r.height(),QColor("#65dfbf"));
+            p->setBrush(QColor(selected ? "#2a554c" : "#2b373f"));
+            p->setPen(Qt::NoPen);
+            p->drawRoundedRect(QRect(r.left()+13,r.center().y()-17,34,34),7,7);
+            deskIcon("fixture").paint(p,r.left()+19,r.center().y()-11,22,22);
+            draw(r.adjusted(58,5,-4,-23), idx.data().toString(),true,QColor("#f3f6f7"),14);
+            draw(r.adjusted(58,26,-4,-5), idx.data(Qt::UserRole+1).toString(),false,QColor("#aabac4"),12);
+        }
+        else
+            draw(r.adjusted(10,0,-6,0),idx.data().toString(),false,QColor(idx.column()==3 ? "#d9eeeb" : "#c2ccd5"),13);
+        p->restore();
+    }
+};
+
 QWidget *fixtures(Doc *doc)
 {
     auto page = new QWidget;
+    page->setObjectName("fixturePage");
     auto layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0,8,0,0);
+    layout->setSpacing(15);
     auto bar = new QHBoxLayout;
     layout->addLayout(bar);
+    auto title = new QLabel("Fixtures");
+    title->setObjectName("sectionTitle");
+    bar->addWidget(title);
     auto summary = new QLabel;
+    summary->setObjectName("subtle");
     bar->addWidget(summary);
     bar->addStretch();
-    auto remove = button(bar, "Entfernen", "remove");
-    auto edit = button(bar, "Bearbeiten", "edit");
+    auto scope = new QComboBox;
+    scope->setAccessibleName("Universum filtern");
+    bar->addWidget(scope);
     auto add = button(bar, "Fixture hinzufügen", "create");
     add->setObjectName("primary");
+
+    auto body = new QHBoxLayout;
+    body->setSpacing(16);
+    layout->addLayout(body,1);
+    auto left = new QFrame;
+    left->setObjectName("fixtureCard");
+    body->addWidget(left, 5);
+    auto list = new QVBoxLayout(left);
+    list->setContentsMargins(1,1,1,1);
+    auto tools = new QHBoxLayout;
+    tools->setContentsMargins(12,10,12,4);
+    list->addLayout(tools);
+    auto search = new QLineEdit;
+    search->setObjectName("fixtureSearch");
+    search->setClearButtonEnabled(true);
+    search->setPlaceholderText("Name, Modell oder DMX-Adresse suchen");
+    tools->addWidget(search);
     auto table = new QTreeWidget;
-    table->setHeaderLabels({"Universum", "DMX", "Name", "Modell", "Modus", "Kanäle"});
+    table->setObjectName("fixtureList");
+    table->setHeaderLabels({"Fixture", "Modus", "Kanäle", "DMX-Bereich"});
     table->setRootIsDecorated(false);
-    table->setAlternatingRowColors(true);
+    table->setMouseTracking(true);
+    table->setUniformRowHeights(true);
+    table->setItemDelegate(new FixtureRows(table));
     table->header()->setStretchLastSection(false);
-    table->header()->setSectionResizeMode(QHeaderView::Stretch);
-    layout->addWidget(table);
+    table->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    table->setColumnWidth(1,130);
+    table->setColumnWidth(2,80);
+    table->setColumnWidth(3,162);
+    table->setSortingEnabled(true);
+    table->sortItems(3,Qt::AscendingOrder);
+    list->addWidget(table,1);
+
+    auto side = new QStackedWidget;
+    side->setObjectName("fixtureCard");
+    side->setMinimumWidth(405);
+    side->setMaximumWidth(540);
+    body->addWidget(side,3);
+    auto inspector = new QWidget;
+    side->addWidget(inspector);
+    auto content = new QVBoxLayout(inspector);
+    content->setContentsMargins(18,18,18,18);
+    content->setSpacing(12);
+    auto header = new QHBoxLayout;
+    content->addLayout(header);
+    auto marker = new QLabel("AUSWAHL");
+    marker->setObjectName("subtle");
+    header->addWidget(marker);
+    header->addStretch();
+    auto edit = button(header,"Bearbeiten","edit");
+    auto remove = button(header,{},"remove");
+    remove->setToolTip("Fixture entfernen");
+    remove->setAccessibleName("Entfernen");
+    auto label = [=](const QString &style) {
+        auto l = new QLabel;
+        l->setObjectName(style);
+        l->setWordWrap(true);
+        l->setTextFormat(Qt::PlainText);
+        content->addWidget(l);
+        return l;
+    };
+    auto fixtureName = label("sectionTitle");
+    auto description = label("subtle");
+    auto patch = label("patchSummary");
+    auto channels = new QTreeWidget;
+    channels->setObjectName("channelList");
+    channels->setRootIsDecorated(false);
+    channels->setHeaderLabels({"Kanal", "Bereiche", "DMX"});
+    channels->header()->setStretchLastSection(false);
+    channels->header()->setSectionResizeMode(0,QHeaderView::Stretch);
+    channels->header()->setSectionResizeMode(1,QHeaderView::ResizeToContents);
+    channels->setColumnWidth(2,63);
+    content->addWidget(channels,1);
+    channels->setCursor(Qt::PointingHandCursor);
+    auto profile = button(content, "Profil bearbeiten", "settings");
     auto selected = [=]() -> Fixture * {
         auto row = table->currentItem();
-        return row ? doc->fixture(row->data(0, Qt::UserRole).toUInt()) : nullptr;
+        return row && !row->isHidden() ? doc->fixture(row->data(0,Qt::UserRole).toUInt()) : nullptr;
     };
-    auto enable = [=] {
-        add->setEnabled(doc->mode() == Doc::Design);
-        edit->setEnabled(add->isEnabled() && selected());
-        remove->setEnabled(edit->isEnabled());
+    auto inspect = [=] {
+        auto fx = selected();
+        bool design = doc->mode() == Doc::Design;
+        bool editable = design && fx && fx->lastUniverse()==fx->universe();
+        edit->setEnabled(editable);
+        profile->setEnabled(editable);
+        remove->setEnabled(design && fx);
+        add->setEnabled(design && side->currentIndex()==0 && doc->inputOutputMap()->universesCount());
+        channels->clear();
+        fixtureName->setText(fx ? fx->name() : "Kein Fixture ausgewählt");
+        patch->setVisible(fx);
+        if (!fx)
+        {
+            description->setText(!doc->inputOutputMap()->universesCount() ?
+                "Unter Einstellungen → Ein- und Ausgänge ein Universum hinzufügen." :
+                "Wähle ein Gerät aus der Liste oder füge ein Fixture hinzu.");
+            return;
+        }
+        auto def = fx->fixtureDef();
+        description->setText(def ? def->name() : "Dimmer");
+        if (fx->lastUniverse()!=fx->universe())
+            description->setText("Über mehrere Universen verteilt. In der vollständigen QLC+-Ansicht bearbeiten.");
+        patch->setText(QString("Universum %1    ·    DMX %2–%3    ·    %4 Kanäle")
+             .arg(fx->universe()+1).arg(number(fx->address()+1),number((fx->address()+fx->channels()-1)%512+1)).arg(fx->channels()));
+        for (uint i = 0; i < fx->channels(); ++i)
+        {
+            auto ch = fx->channel(i);
+            if (!ch)
+                continue;
+            auto row = new QTreeWidgetItem(channels,{QString("%1   %2").arg(i+1,2,10,QChar('0')).arg(ch->name()),
+                QString::number(ch->capabilities().size()),number(fx->channelAddress(i)%512+1)});
+            row->setData(0,Qt::UserRole,ch->name());
+            QStringList ranges;
+            for (auto cap : ch->capabilities())
+                ranges << QString("%1–%2   %3").arg(cap->min()).arg(cap->max()).arg(cap->name());
+            row->setToolTip(0, ch->name() + "\n" + ranges.join("\n"));
+            row->setForeground(1,QColor("#65dfbf"));
+            row->setTextAlignment(1,Qt::AlignCenter);
+        }
     };
     auto reload = [=] {
-        auto current = selected();
+        auto id = table->property("selectedId");
+        if (!id.isValid() && selected())
+            id = selected()->id();
+        table->setProperty("selectedId",QVariant());
+        QSignalBlocker block(table);
         table->clear();
+        table->setSortingEnabled(false);
+        int occupied = 0;
+        int filter = scope->currentIndex();
+        auto query = search->text().trimmed();
         for (auto fx : doc->fixtures())
         {
+            if (filter > 0 && (uint(filter-1)<fx->universe() || uint(filter-1)>fx->lastUniverse()))
+                continue;
             auto def = fx->fixtureDef();
-            auto row = new QTreeWidgetItem(table, {number(fx->universe()+1), number(fx->address()+1),
-                fx->name(), def ? def->model() : "Dimmer", fx->fixtureMode() ? fx->fixtureMode()->name() : "",
-                QString::number(fx->channels())});
-            row->setData(0, Qt::UserRole, fx->id());
-            if (fx == current)
+            auto model = def ? def->name() : QString("Dimmer");
+            auto mode = fx->fixtureMode() ? fx->fixtureMode()->name() : QString();
+            auto range = QString("%1.%2 – %3").arg(number(fx->universe()+1),number(fx->address()+1),
+                (fx->lastUniverse()!=fx->universe()?number(fx->lastUniverse()+1)+".":"") + number((fx->address()+fx->channels()-1)%512+1));
+            if (!(fx->name()+" "+model+" "+mode+" "+range).contains(query,Qt::CaseInsensitive))
+                continue;
+            auto row = new QTreeWidgetItem(table,{fx->name(),mode,QString::number(fx->channels()),range});
+            row->setData(2,Qt::DisplayRole,int(fx->channels()));
+            row->setData(0,Qt::UserRole,fx->id());
+            row->setData(0,Qt::UserRole+1,model);
+            row->setToolTip(0,fx->name()+" · "+model);
+            row->setToolTip(1,mode);
+            if (id.isValid() && fx->id()==id.toUInt())
                 table->setCurrentItem(row);
+            occupied += fx->channels();
         }
-        const int count = doc->fixturesCount();
-        summary->setText(count == 0 ? "Noch keine Fixtures eingerichtet" :
-                         count == 1 ? "1 Fixture" : QString("%1 Fixtures").arg(count));
-        enable();
+        table->setSortingEnabled(true);
+        if (!table->currentItem())
+            table->setCurrentItem(table->topLevelItem(0));
+        int count = table->topLevelItemCount();
+        summary->setText(QString("  %1 %2   ·   %3 %4").arg(count).arg(count==1 ? "Fixture" : "Fixtures")
+                         .arg(occupied).arg(occupied==1 ? "Kanal" : "Kanäle"));
+        inspect();
     };
-    QObject::connect(add, &QPushButton::clicked, page, [=]{ editFixture(page, doc, nullptr); });
-    QObject::connect(edit, &QPushButton::clicked, page, [=]{ editFixture(page, doc, selected()); });
+    auto scopes = [=] {
+        QSignalBlocker block(scope);
+        int previous = scope->currentIndex();
+        scope->clear();
+        scope->addItem("Alle Universen");
+        for (uint i=0; i<doc->inputOutputMap()->universesCount(); ++i)
+            scope->addItem(QString("Universum %1").arg(i+1));
+        scope->setCurrentIndex(qBound(0,previous,scope->count()-1));
+        reload();
+    };
+    auto begin = [=](Fixture *fx, const QString &channel) {
+        if (side->currentIndex()!=0 || doc->mode()!=Doc::Design ||
+            !doc->inputOutputMap()->universesCount() || (fx && fx->lastUniverse()!=fx->universe()))
+            return;
+
+        auto finish = [=](uint id) {
+            if (side->currentIndex()==0)
+                return;
+            auto area = side->currentWidget();
+            side->setCurrentIndex(0);
+            side->removeWidget(area);
+            area->deleteLater();
+            table->setEnabled(true);
+            search->setEnabled(true);
+            scope->setEnabled(true);
+            if (id!=Fixture::invalidId())
+            {
+                search->clear();
+                auto saved = doc->fixture(id);
+                if (saved && scope->currentIndex()>0)
+                    scope->setCurrentIndex(saved->universe()+1);
+                table->setProperty("selectedId",id);
+            }
+            reload();
+        };
+        auto form = patchForm(side, doc, fx, qMax(1,scope->currentIndex()), channel, finish);
+        side->addWidget(form);
+        side->setCurrentWidget(form);
+        table->setEnabled(false);
+        search->setEnabled(false);
+        scope->setEnabled(false);
+        add->setEnabled(false);
+    };
+    QObject::connect(add, &QPushButton::clicked, page, [=]{ begin(nullptr,{}); });
+    QObject::connect(edit, &QPushButton::clicked, page, [=]{ if (selected()) begin(selected(),{}); });
+    QObject::connect(profile, &QPushButton::clicked, page, [=]{ if (selected()) begin(selected(),QStringLiteral("")); });
+    QObject::connect(channels, &QTreeWidget::itemClicked, page, [=](QTreeWidgetItem *item){
+        if (selected())
+            begin(selected(),item->data(0,Qt::UserRole).toString());
+    });
     QObject::connect(table, &QTreeWidget::itemDoubleClicked, edit, &QPushButton::click);
     QObject::connect(remove, &QPushButton::clicked, page, [=] {
         auto fx = selected();
@@ -822,8 +1190,12 @@ QWidget *fixtures(Doc *doc)
             doc->deleteFixture(id);
         }
     });
-    QObject::connect(table, &QTreeWidget::currentItemChanged, page, enable);
-    QObject::connect(doc, &Doc::modeChanged, page, enable);
+    QObject::connect(table, &QTreeWidget::currentItemChanged, page, inspect);
+    QObject::connect(doc, &Doc::modeChanged, page, inspect);
+    QObject::connect(search, &QLineEdit::textChanged, page, reload);
+    QObject::connect(scope, QOverload<int>::of(&QComboBox::currentIndexChanged), page, reload);
+    QObject::connect(doc->inputOutputMap(), &InputOutputMap::universeAdded, page, scopes, Qt::QueuedConnection);
+    QObject::connect(doc->inputOutputMap(), &InputOutputMap::universeRemoved, page, scopes, Qt::QueuedConnection);
     auto timer = new QTimer(page);
     timer->setSingleShot(true);
     QObject::connect(timer, &QTimer::timeout, page, reload);
@@ -831,7 +1203,7 @@ QWidget *fixtures(Doc *doc)
     QObject::connect(doc, &Doc::fixtureAdded, page, schedule);
     QObject::connect(doc, &Doc::fixtureRemoved, page, schedule);
     QObject::connect(doc, &Doc::fixtureChanged, page, schedule);
-    reload();
+    scopes();
     return page;
 }
 }
@@ -916,6 +1288,27 @@ void installSchoolDesk(App &app)
         #range {font-size:11px; padding:2px 12px 2px 1px; color:#88ebd9;}
         #range::menu-indicator {right:1px; width:12px;}
         #range:disabled {background:transparent; color:#586777; border:none;}
+        #fixtureCard {background:#191f23; border:1px solid #323b40; border-radius:11px;}
+        #fixtureCard > QWidget, #patchForm, #patchForm > QWidget, #fixtureCard QTreeWidget {background:#191f23;}
+        #patchForm QLabel {background:transparent;}
+        QScrollBar:vertical {background:#1b2228; width:10px; margin:0;}
+        QScrollBar::handle:vertical {background:#526572; min-height:24px; border-radius:4px;}
+        QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {height:0;}
+        QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {background:transparent;}
+        #fixtureCard QLineEdit, #fixtureCard QComboBox, #fixtureCard QSpinBox, #fixtureCard QPlainTextEdit,
+        #fixtureCard QPushButton {background:#242d33; padding:7px 9px; font-size:13px;}
+        #fixtureCard QPushButton:hover {background:#344148; border-color:#64e5ca;}
+        #fixtureCard QPushButton#primary {background:#64e5ca; color:#102820;}
+        #fixtureCard QHeaderView::section {padding:8px; background:#252e34; color:#b3c2ca; font-size:12px;}
+        #fixtureCard QTreeWidget {border:0;}
+        #fixtureCard QTreeWidget::item {padding:8px 3px;}
+        #fixtureCard QTreeWidget::item:hover {background:#253e3b;}
+        #fixtureCard QTabBar::tab {min-width:40px; padding:8px; margin-right:2px; font-size:12px;}
+        #fixtureCard QTabBar::tab:selected {background:#19423b;}
+        #fixtureCard QComboBox QAbstractItemView {background:#232b35; selection-background-color:#24514e;}
+        #fixtureCard #patchSummary {color:#69e0c3; background:#1b3c36; padding:10px; border-radius:6px; font-size:13px;}
+        #sectionTitle {font-size:21px; font-weight:bold;}
+        #subtle {color:#aab8c3; font-size:13px;}
         #strip, #master {background:#222934; border-radius:7px;}
         #master {background:#3e3327;}
         #accent {color:#64e5ca; font-weight:bold;}
