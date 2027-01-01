@@ -49,6 +49,15 @@ if [[ ! -f "$QTDIR/lib/cmake/Qt6/Qt6Config.cmake" ]]; then
         -m qtimageformats qtmultimedia qtserialport qtwebsockets
 fi
 export PATH="$QTDIR/bin:$PATH"
+if [[ "${1:-}" == --xcode ]]; then
+    project="$build/xcode"
+    cmake -S "$src" -B "$project" -G Xcode -Dqmlui=OFF -DSCHOOL_DESK_DEFAULT=ON \
+        -DQT_DIR="$QTDIR/lib/cmake/Qt6" -DCMAKE_PREFIX_PATH="$QTDIR;$prefix" \
+        -DSCHOOL_DESK_QT="$QTDIR" -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY=-
+    echo "In Xcode das Schema qlcplus und My Mac wählen, dann ⌘R drücken."
+    open "$project/qlcplus.xcodeproj"
+    exit 0
+fi
 cmake -S "$src" -B "$build" -G Ninja -Dqmlui=OFF -DCMAKE_BUILD_TYPE=Debug \
     -DQT_DIR="$QTDIR/lib/cmake/Qt6" -DCMAKE_PREFIX_PATH="$QTDIR;$prefix" \
     -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="$run/MacOS"

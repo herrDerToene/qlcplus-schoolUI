@@ -1,8 +1,17 @@
 # School Desk auf dem Mac testen
 
-Dieses Paket enthält den Quellstand der neuen Qt-Widgets-Oberfläche. Der erste Start benötigt Internet, mehrere GB freien Speicher, die Apple-Entwicklerwerkzeuge und [Homebrew](https://brew.sh/de/). Für die Qt-Version orientiert sich der Build am macOS-15-Job des Projekts. Auf diesem Stand wurde der Mac-Build noch nicht ausgeführt.
+Dieses Paket enthält den Quellstand der neuen Qt-Widgets-Oberfläche. Der erste Start benötigt Internet, mehrere GB freien Speicher, die Apple-Entwicklerwerkzeuge und [Homebrew](https://brew.sh/de/). Für die Qt-Version orientiert sich der Build am macOS-15-Job des Projekts. Der Xcode-Einstieg ist für lokale Entwicklung auf einem Apple-Silicon-Mac gedacht.
 
-## Start
+## Lokal mit Xcode starten und signieren
+
+1. Installiere die vollständige Xcode-App, öffne sie einmal und installiere die angebotenen Komponenten. Installiere [Homebrew](https://brew.sh/de/), falls es fehlt.
+2. Entpacke die Quellen an einem festen Ort, zum Beispiel unter `~/Developer`. Starte im entpackten Ordner `platforms/macos/SchoolDesk-Xcode.command`. Alternativ im Terminal im Quellordner `bash platforms/macos/SchoolDesk-Xcode.command` ausführen.
+3. Das Skript installiert fehlende Homebrew-Pakete, lädt Qt 6.10.2 lokal und erzeugt mit CMake das Projekt `build-school-mac/xcode/qlcplus.xcodeproj`. In Xcode das Schema **qlcplus** und das Ziel **My Mac** wählen. Mit **⌘R** bauen und starten.
+4. Die lokale Ad-hoc-Signatur (Sign to Run Locally) ist voreingestellt. Dafür ist kein Apple-Entwicklerteam erforderlich. Die App startet direkt in School Desk. Unter Products → qlcplus.app → Show in Finder findest du das lokale Produkt.
+
+Bei weiteren Änderungen genügt ⌘R. Die App greift auf Bibliotheken im Build-Ordner und auf die lokal installierten Abhängigkeiten zu. Für die Weitergabe das vollständige App-Paket aus GitHub Actions verwenden. Xcode-Projektdateien erzeugt CMake bei Bedarf neu. Dauerhafte Einstellungen in den CMake-Dateien ändern.
+
+## Alternativ im Terminal mit Ninja starten
 
 1. ZIP entpacken und im Terminal in den entpackten Ordner wechseln. Dazu `cd ` mit Leerzeichen eingeben, den Ordner aus dem Finder ins Terminal ziehen und Return drücken.
 2. Falls die Apple-Werkzeuge fehlen, `xcode-select --install` ausführen und die Installation abwarten. Falls Homebrew fehlt, der Anleitung auf brew.sh folgen.

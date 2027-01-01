@@ -58,9 +58,13 @@ else()
     )
 endif()
 
-install(TARGETS ${module_name}
-    DESTINATION ${INSTALLROOT}/${BINDIR}
-)
+if(APPLE AND XCODE AND SCHOOL_DESK_DEFAULT)
+    include("${CMAKE_SOURCE_DIR}/platforms/macos/SchoolDesk-Xcode.cmake")
+else()
+    install(TARGETS ${module_name}
+        DESTINATION ${INSTALLROOT}/${BINDIR}
+    )
+endif()
 
 # Consider using qt_generate_deploy_app_script() for app deployment if
 # the project can use Qt 6.3. In that case rerun qmake2cmake with
